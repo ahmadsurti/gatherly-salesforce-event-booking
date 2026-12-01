@@ -24,24 +24,24 @@ public without sharing class GatherlyCardData {
 
         Map<Id, List<Event_Speaker__c>> speakers = new Map<Id, List<Event_Speaker__c>>();
         for (Event_Speaker__c s : [
-            SELECT Id, Name, Designation__c, Photo_URL__c, Event__c
+            SELECT Id, Name, Designation__c, Photo_URL__c, Event_Product__c
             FROM Event_Speaker__c
-            WHERE Event__c IN :eventIds
+            WHERE Event_Product__c IN :eventIds
             WITH SYSTEM_MODE
             ORDER BY CreatedDate, Id
         ]) {
-            if (!speakers.containsKey(s.Event__c)) {
-                speakers.put(s.Event__c, new List<Event_Speaker__c>());
+            if (!speakers.containsKey(s.Event_Product__c)) {
+                speakers.put(s.Event_Product__c, new List<Event_Speaker__c>());
             }
-            speakers.get(s.Event__c).add(s);
+            speakers.get(s.Event_Product__c).add(s);
         }
 
         // people, not seats: one guest booking three seats counts once
         Map<Id, Integer> attendees = new Map<Id, Integer>();
         for (AggregateResult ar : [
             SELECT Event__c ev, COUNT_DISTINCT(Guest_Email__c) n
-            FROM Registration__c
-            WHERE Event__c IN :eventIds AND Status__c IN ('Confirmed', 'Approved')
+            FROM Opportunity
+            WHERE Event__c IN :eventIds AND StageName IN ('Confirmed', 'Approved')
             WITH SYSTEM_MODE
             GROUP BY Event__c
         ]) {

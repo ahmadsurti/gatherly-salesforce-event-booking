@@ -5,21 +5,21 @@ private class GatherlyServiceTest {
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Test Hall', City__c = 'Ahmedabad', Rows__c = 2, Seats_Per_Row__c = 5);
         insert v;
-        insert new List<Gatherly_Event__c>{
-            new Gatherly_Event__c(
+        insert new List<Product2>{
+            new Product2(Is_Event__c = true, 
                 Name = 'AI Night', Type_Name__c = 'AI', Status__c = 'Published', Venue__c = v.Id,
                 Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3),
                 Special_Requests__c = true, Reserved_VIP_Seats__c = 4
             ),
-            new Gatherly_Event__c(
+            new Product2(Is_Event__c = true, 
                 Name = 'Founders Dinner', Type_Name__c = 'Dinner', Status__c = 'Published', Venue__c = v.Id,
                 Start__c = System.now().addDays(20), End__c = System.now().addDays(20).addHours(3)
             )
         };
     }
 
-    static Gatherly_Event__c ev(String name) {
-        return [SELECT Id, Name FROM Gatherly_Event__c WHERE Name = :name];
+    static Product2 ev(String name) {
+        return [SELECT Id, Name FROM Product2 WHERE Name = :name];
     }
 
     static GatherlyService.Guest guest(String first, String email) {
@@ -32,6 +32,13 @@ private class GatherlyServiceTest {
         return g;
     }
 
+    static Opportunity booking(Id eventId, String stage, Integer seats, String last, String email) {
+        return new Opportunity(
+            Name = last + ' booking', StageName = stage, CloseDate = Date.today().addDays(30), Event__c = eventId, Seats__c = seats,
+            Guest_Last_Name__c = last, Guest_Email__c = email
+        );
+    }
+
     static String errorOf(Exception ex) {
         return ex == null ? null : ex.getMessage();
     }
@@ -39,7 +46,7 @@ private class GatherlyServiceTest {
     @IsTest
     static void seatLayoutAndVipSeats() {
         Assert.areEqual(new List<String>{ 'A1', 'A2', 'B1', 'B2' }, GatherlyService.allSeats(2, 2));
-        Gatherly_Event__c e = GatherlyService.getEvent(ev('AI Night').Id);
+        Product2 e = GatherlyService.getEvent(ev('AI Night').Id);
         Assert.areEqual(new List<String>{ 'A1', 'A2', 'A3', 'A4' }, GatherlyService.vipSeats(e));
         Assert.areEqual(6, e.Public_Capacity__c);
     }
@@ -50,11 +57,11 @@ private class GatherlyServiceTest {
         GatherlyService.Result r = GatherlyService.bookSeats(eventId, guest('Asha', 'ASHA@example.com '), new List<String>{ 'B2', 'B1' });
         Assert.areEqual('Confirmed', r.status);
         Assert.areEqual(new List<String>{ 'B1', 'B2' }, r.seats);
-        Registration__c reg = [SELECT Contact__c, Contact__r.Email, Contact__r.Account.Name, Seat_Labels__c FROM Registration__c WHERE Id = :r.registrationId];
+        Opportunity reg = [SELECT Contact__c, Contact__r.Email, Contact__r.Account.Name, Seat_Labels__c FROM Opportunity WHERE Id = :r.registrationId];
         Assert.areEqual('asha@example.com', reg.Contact__r.Email, 'email is normalised');
         Assert.areEqual('Acme', reg.Contact__r.Account.Name);
         Assert.areEqual('B1, B2', reg.Seat_Labels__c);
-        Assert.areEqual(2, [SELECT Seats_Booked__c FROM Gatherly_Event__c WHERE Id = :eventId].Seats_Booked__c);
+        Assert.areEqual(2, [SELECT Seats_Booked__c FROM Product2 WHERE Id = :eventId].Seats_Booked__c);
 
         // Second booking with the same email reuses the contact - no duplicates
         GatherlyService.bookSeats(eventId, guest('Asha', 'asha@example.com'), new List<String>{ 'A1' });
@@ -82,9 +89,9 @@ private class GatherlyServiceTest {
         // Even bypassing the service, the unique Seat_Key__c refuses a second copy of a seat.
         Id eventId = ev('Founders Dinner').Id;
         GatherlyService.bookSeats(eventId, guest('A', 'a@example.com'), new List<String>{ 'A1' });
-        Registration__c other = new Registration__c(Event__c = eventId, Status__c = 'Confirmed', Seats__c = 1, Guest_Last_Name__c = 'X', Guest_Email__c = 'x@example.com');
+        Opportunity other = booking(eventId, 'Confirmed', 1, 'X', 'x@example.com');
         insert other;
-        Database.SaveResult sr = Database.insert(new Booked_Seat__c(Registration__c = other.Id, Seat_Label__c = 'A1', Seat_Key__c = eventId + '-A1'), false);
+        Database.SaveResult sr = Database.insert(new Booked_Seat__c(Opportunity__c = other.Id, Event__c = eventId, Seat_Label__c = 'A1', Seat_Key__c = eventId + '-A1'), false);
         Assert.isFalse(sr.isSuccess());
         Assert.areEqual(StatusCode.DUPLICATE_VALUE, sr.getErrors()[0].getStatusCode());
     }
@@ -128,7 +135,7 @@ private class GatherlyServiceTest {
 
     @IsTest
     static void draftAndPastEventsAreClosed() {
-        Gatherly_Event__c e = ev('Founders Dinner');
+        Product2 e = ev('Founders Dinner');
         e.Status__c = 'Draft';
         update e;
         Exception err;
@@ -182,10 +189,14 @@ private class GatherlyServiceTest {
     }
 
     static User testUser(Boolean withApproverPermission) {
+        return testUser(withApproverPermission, 'Standard User');
+    }
+
+    static User testUser(Boolean withApproverPermission, String profile) {
         User u = new User(
             Alias = 'gapprov', Email = 'approver@example.com', EmailEncodingKey = 'UTF-8', LastName = 'Approver',
             LanguageLocaleKey = 'en_US', LocaleSidKey = 'en_US', TimeZoneSidKey = 'Asia/Kolkata',
-            ProfileId = [SELECT Id FROM Profile WHERE Name = 'Standard User'].Id,
+            ProfileId = [SELECT Id FROM Profile WHERE Name = :profile].Id,
             Username = 'gatherly.approver.' + System.currentTimeMillis() + '@example.com'
         );
         String permSet = withApproverPermission ? 'Gatherly_Approver' : 'Gatherly_Organizer';
@@ -233,16 +244,28 @@ private class GatherlyServiceTest {
             GatherlyApprovalController.reject(second);
             Assert.areEqual(2, GatherlyApprovalController.getInbox().recent.size());
         }
-        Registration__c approved = [SELECT Status__c, Contact__r.Email, Decided_By__c FROM Registration__c WHERE Id = :first];
+        Opportunity approved = [SELECT StageName, Contact__r.Email, Decided_By__c FROM Opportunity WHERE Id = :first];
         Assert.areEqual('v1@example.com', approved.Contact__r.Email);
         Assert.areEqual(u.Id, approved.Decided_By__c);
         Assert.areEqual(3, [SELECT COUNT() FROM Booked_Seat__c WHERE Is_VIP__c = TRUE]);
-        Registration__c rejected = [SELECT Status__c, Lead__c, Lead__r.Interest_Type__c FROM Registration__c WHERE Id = :second];
-        Assert.areEqual('Rejected', rejected.Status__c);
+        Opportunity rejected = [SELECT StageName, Lead__c, Lead__r.Interest_Type__c FROM Opportunity WHERE Id = :second];
+        Assert.areEqual('Rejected', rejected.StageName);
         Assert.areEqual('AI', rejected.Lead__r.Interest_Type__c, 'rejected guest becomes a lead');
 
-        Gatherly_Event__c e = GatherlyService.getEvent(eventId);
+        Product2 e = GatherlyService.getEvent(eventId);
         Assert.areEqual(1, e.VIP_Seats_Left__c);
+    }
+
+    @IsTest
+    static void platformLicenceApproverCanSeeAndDecideRequests() {
+        // the real Approver has a Standard Platform User licence, which has no Opportunity access of its own
+        Id eventId = ev('AI Night').Id;
+        fillPublicSeats(eventId);
+        Id req = GatherlyService.requestVip(eventId, guest('V', 'plat@example.com'), 1, null).registrationId;
+        System.runAs(testUser(true, 'Standard Platform User')) {
+            Assert.areEqual(1, GatherlyApprovalController.getInbox().pending.size());
+            Assert.areEqual('Approved', GatherlyApprovalController.approve(req).status);
+        }
     }
 
     @IsTest
@@ -286,7 +309,7 @@ private class GatherlyServiceTest {
         GatherlyService.joinInterested(eventId, guest('Fill', 'fill@example.com'), 1);
         Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'fill@example.com']);
 
-        Gatherly_Event__c e = [SELECT Interested_Seats__c, Total_Demand__c, Overflow_Demand__c FROM Gatherly_Event__c WHERE Id = :eventId];
+        Product2 e = [SELECT Interested_Seats__c, Total_Demand__c, Overflow_Demand__c FROM Product2 WHERE Id = :eventId];
         Assert.areEqual(4, e.Interested_Seats__c);
         Assert.areEqual(14, e.Total_Demand__c);
         Assert.areEqual(4, e.Overflow_Demand__c);
@@ -302,21 +325,21 @@ private class GatherlyServiceTest {
 
     @IsTest
     static void everyEventGetsItsOwnLeadAndBookingConvertsOnlyThatOne() {
-        Gatherly_Event__c dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
-        Gatherly_Event__c ai = GatherlyService.getEvent(ev('AI Night').Id);
+        Product2 dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
+        Product2 ai = GatherlyService.getEvent(ev('AI Night').Id);
         GatherlyService.Guest g = guest('Mia', 'mia@example.com');
 
-        GatherlyService.linkAsProspect(new Registration__c(), g, dinner);
-        GatherlyService.linkAsProspect(new Registration__c(), g, dinner); // same event again: reused
-        GatherlyService.linkAsProspect(new Registration__c(), g, ai); // another event: new lead
-        List<Lead> leads = [SELECT Interested_Event__c FROM Lead WHERE Email = 'mia@example.com' ORDER BY CreatedDate];
+        GatherlyService.linkAsProspect(new Opportunity(), g, dinner);
+        GatherlyService.linkAsProspect(new Opportunity(), g, dinner); // same event again: reused
+        GatherlyService.linkAsProspect(new Opportunity(), g, ai); // another event: new lead
+        List<Lead> leads = [SELECT Event_Interest__c FROM Lead WHERE Email = 'mia@example.com' ORDER BY CreatedDate];
         Assert.areEqual(2, leads.size(), 'one lead per person per event');
-        Assert.areEqual(dinner.Id, leads[0].Interested_Event__c);
-        Assert.areEqual(ai.Id, leads[1].Interested_Event__c);
+        Assert.areEqual(dinner.Id, leads[0].Event_Interest__c);
+        Assert.areEqual(ai.Id, leads[1].Event_Interest__c);
 
         GatherlyService.bookSeats(dinner.Id, g, new List<String>{ 'A1' });
-        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = TRUE AND Interested_Event__c = :dinner.Id]);
-        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE AND Interested_Event__c = :ai.Id], 'the other event lead stays open');
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = TRUE AND Event_Interest__c = :dinner.Id]);
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE AND Event_Interest__c = :ai.Id], 'the other event lead stays open');
         Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
 
         // She is a contact now: booking the AI event converts her AI lead into the SAME contact
@@ -332,22 +355,57 @@ private class GatherlyServiceTest {
             insert q;
             insert new QueueSobject(QueueId = q.Id, SobjectType = 'Lead');
         }
-        Gatherly_Event__c dinner = [SELECT Type__c FROM Gatherly_Event__c WHERE Name = 'Founders Dinner'];
+        Product2 dinner = [SELECT Type__c FROM Product2 WHERE Name = 'Founders Dinner'];
         update new Gatherly_Type__c(Id = dinner.Type__c, Lead_Queue__c = 'Test_Dinner_Team');
 
-        GatherlyService.linkAsProspect(new Registration__c(), guest('Q', 'q@example.com'), GatherlyService.getEvent(ev('Founders Dinner').Id));
-        GatherlyService.linkAsProspect(new Registration__c(), guest('N', 'n@example.com'), GatherlyService.getEvent(ev('AI Night').Id));
+        GatherlyService.linkAsProspect(new Opportunity(), guest('Q', 'q@example.com'), GatherlyService.getEvent(ev('Founders Dinner').Id));
+        GatherlyService.linkAsProspect(new Opportunity(), guest('N', 'n@example.com'), GatherlyService.getEvent(ev('AI Night').Id));
         Assert.areEqual(q.Id, [SELECT OwnerId FROM Lead WHERE Email = 'q@example.com'].OwnerId, 'Dinner leads go to the Dinner queue');
         Assert.areEqual(UserInfo.getUserId(), [SELECT OwnerId FROM Lead WHERE Email = 'n@example.com'].OwnerId, 'a type with no queue falls back to the event owner');
     }
 
     @IsTest
+    static void bookingsCarryOpportunityProductsAtTheTicketPrice() {
+        Id dinner = ev('Founders Dinner').Id;
+        update new Product2(Id = dinner, Ticket_Price__c = 500);
+        Assert.areEqual(500, [SELECT UnitPrice FROM PricebookEntry WHERE Product2Id = :dinner AND Pricebook2Id = :GatherlyPricing.standardPricebookId()].UnitPrice, 'ticket price is on the price book entry');
+
+        GatherlyService.Result r = GatherlyService.bookSeats(dinner, guest('Pay', 'pay@example.com'), new List<String>{ 'A1', 'A2' });
+        Opportunity o = [SELECT StageName, Amount, Pricebook2Id, AccountId, Reference__c, (SELECT Quantity, UnitPrice FROM OpportunityLineItems), (SELECT ContactId FROM OpportunityContactRoles) FROM Opportunity WHERE Id = :r.registrationId];
+        Assert.areEqual('Confirmed', o.StageName);
+        Assert.areEqual(1000, o.Amount, '2 seats x 500');
+        Assert.areEqual(1, o.OpportunityLineItems.size());
+        Assert.areEqual(2, o.OpportunityLineItems[0].Quantity);
+        Assert.isNotNull(o.AccountId, 'the booking sits on the guest account');
+        Assert.areEqual(1, o.OpportunityContactRoles.size(), 'and the guest is its contact');
+        Assert.areEqual(r.reference, o.Reference__c);
+    }
+
+    @IsTest
+    static void seatCountsFollowTheOpportunityStage() {
+        Id dinner = ev('Founders Dinner').Id;
+        GatherlyService.Result r = GatherlyService.bookSeats(dinner, guest('Roll', 'roll@example.com'), new List<String>{ 'A1', 'A2', 'A3' });
+        Product2 e = [SELECT Seats_Booked__c, Interested_Seats__c, Total_Demand__c FROM Product2 WHERE Id = :dinner];
+        Assert.areEqual(3, e.Seats_Booked__c);
+        Assert.areEqual(3, e.Total_Demand__c);
+
+        update new Opportunity(Id = r.registrationId, StageName = 'Rejected'); // an admin changes the stage by hand
+        e = [SELECT Seats_Booked__c, Interested_Seats__c, Total_Demand__c FROM Product2 WHERE Id = :dinner];
+        Assert.areEqual(0, e.Seats_Booked__c);
+        Assert.areEqual(3, e.Interested_Seats__c);
+
+        delete new Opportunity(Id = r.registrationId);
+        Assert.areEqual(0, [SELECT Total_Demand__c FROM Product2 WHERE Id = :dinner].Total_Demand__c);
+        Assert.areEqual(0, [SELECT COUNT() FROM Booked_Seat__c WHERE Event__c = :dinner], 'deleting a booking frees its seats');
+    }
+
+    @IsTest
     static void aLeadWithNoEventIsAdoptedByTheFirstEvent() {
         insert new Lead(LastName = 'Rep', Email = 'rep@example.com', Company = 'Acme');
-        Gatherly_Event__c dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
-        GatherlyService.linkAsProspect(new Registration__c(), guest('Rep', 'rep@example.com'), dinner);
-        Lead l = [SELECT Interested_Event__c FROM Lead WHERE Email = 'rep@example.com'];
-        Assert.areEqual(dinner.Id, l.Interested_Event__c, 'a rep-made lead is adopted, not duplicated');
+        Product2 dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
+        GatherlyService.linkAsProspect(new Opportunity(), guest('Rep', 'rep@example.com'), dinner);
+        Lead l = [SELECT Event_Interest__c FROM Lead WHERE Email = 'rep@example.com'];
+        Assert.areEqual(dinner.Id, l.Event_Interest__c, 'a rep-made lead is adopted, not duplicated');
     }
 
     @IsTest
@@ -357,27 +415,29 @@ private class GatherlyServiceTest {
         Lead tagged = new Lead(LastName = 'Tag', Email = 'tag@example.com', Company = 'Tag', Interest_Type__c = 'Dinner');
         Lead other = new Lead(LastName = 'AI', Email = 'ai@example.com', Company = 'AI', Interest_Type__c = 'AI');
         insert new List<Lead>{ fromList, tagged, other };
-        insert new Registration__c(Event__c = dinner, Status__c = 'Interested', Seats__c = 1, Guest_Last_Name__c = 'Old', Guest_Email__c = 'old@example.com', Lead__c = fromList.Id);
+        Opportunity interestedOpp = booking(dinner, 'Interested', 1, 'Old', 'old@example.com');
+        interestedOpp.Lead__c = fromList.Id;
+        insert interestedOpp;
 
         Venue__c v = [SELECT Id FROM Venue__c LIMIT 1];
-        Gatherly_Event__c next = new Gatherly_Event__c(Name = 'Dinner 2', Type_Name__c = 'Dinner', Status__c = 'Draft', Venue__c = v.Id,
+        Product2 next = new Product2(Is_Event__c = true, Name = 'Dinner 2', Type_Name__c = 'Dinner', Status__c = 'Draft', Venue__c = v.Id,
             Start__c = System.now().addDays(40), End__c = System.now().addDays(40).addHours(2));
         insert next;
         Test.startTest();
         next.Status__c = 'Published';
         update next;
         Test.stopTest();
-        Assert.areEqual(next.Id, [SELECT Gatherly_Invite_Event__c FROM Lead WHERE Id = :fromList.Id].Gatherly_Invite_Event__c);
-        Assert.areEqual(next.Id, [SELECT Gatherly_Invite_Event__c FROM Lead WHERE Id = :tagged.Id].Gatherly_Invite_Event__c);
-        Assert.isNull([SELECT Gatherly_Invite_Event__c FROM Lead WHERE Id = :other.Id].Gatherly_Invite_Event__c, 'other types not invited');
+        Assert.areEqual(next.Id, [SELECT Invite_Product__c FROM Lead WHERE Id = :fromList.Id].Invite_Product__c);
+        Assert.areEqual(next.Id, [SELECT Invite_Product__c FROM Lead WHERE Id = :tagged.Id].Invite_Product__c);
+        Assert.isNull([SELECT Invite_Product__c FROM Lead WHERE Id = :other.Id].Invite_Product__c, 'other types not invited');
     }
 
     @IsTest
     static void venueAndEventSetupFreezeOnceRegistered() {
-        Gatherly_Event__c e = ev('AI Night');
+        Product2 e = ev('AI Night');
         Venue__c v = [SELECT Id FROM Venue__c LIMIT 1];
         // Overlap at same venue
-        Database.SaveResult overlap = Database.insert(new Gatherly_Event__c(Name = 'Clash', Type_Name__c = 'AI', Venue__c = v.Id,
+        Database.SaveResult overlap = Database.insert(new Product2(Is_Event__c = true, Name = 'Clash', Type_Name__c = 'AI', Venue__c = v.Id,
             Start__c = System.now().addDays(10).addHours(1), End__c = System.now().addDays(10).addHours(2)), false);
         Assert.isFalse(overlap.isSuccess());
         Assert.isTrue(overlap.getErrors()[0].getMessage().contains('already booked'));
@@ -477,7 +537,7 @@ private class GatherlyServiceTest {
     @IsTest
     static void publishingNeedsAPicture() {
         GatherlyEventTriggerHandler.requireImage = true;
-        Gatherly_Event__c draft = ev('Founders Dinner');
+        Product2 draft = ev('Founders Dinner');
         draft.Status__c = 'Draft';
         update draft;
 
@@ -487,7 +547,7 @@ private class GatherlyServiceTest {
         Assert.isTrue(bad.getErrors()[0].getMessage().contains('needs a picture'));
 
         attachPicture(draft.Id, 'png');
-        draft = [SELECT Id, Image_URL__c FROM Gatherly_Event__c WHERE Id = :draft.Id];
+        draft = [SELECT Id, Image_URL__c FROM Product2 WHERE Id = :draft.Id];
         Assert.isNotNull(draft.Image_URL__c, 'the public link is stamped on the event');
         draft.Status__c = 'Published';
         Assert.isTrue(Database.update(draft, false).isSuccess(), 'a picture unlocks publishing');
@@ -495,9 +555,9 @@ private class GatherlyServiceTest {
 
     @IsTest
     static void cardCarriesPictureSpeakersAndPeopleCount() {
-        Gatherly_Event__c e = ev('AI Night');
+        Product2 e = ev('AI Night');
         attachPicture(e.Id, 'jpg');
-        Event_Speaker__c sp = new Event_Speaker__c(Name = 'Sarah Chen', Designation__c = 'CEO, InnovateX', Event__c = e.Id);
+        Event_Speaker__c sp = new Event_Speaker__c(Name = 'Sarah Chen', Designation__c = 'CEO, InnovateX', Event_Product__c = e.Id);
         insert sp;
         // one guest, three seats: still one attendee
         GatherlyService.bookSeats(e.Id, guest('Asha', 'asha@example.com'), new List<String>{ 'B1', 'B2', 'B3' });
@@ -522,19 +582,19 @@ private class GatherlyServiceTest {
     static void eventTypesAreACatalog() {
         // the setup events named their type as plain text: the catalog records were made for them
         Assert.areEqual(1, [SELECT COUNT() FROM Gatherly_Type__c WHERE Name = 'AI']);
-        Gatherly_Event__c e = [SELECT Type__c, Type_Name__c, Type__r.Name FROM Gatherly_Event__c WHERE Name = 'AI Night'];
+        Product2 e = [SELECT Type__c, Type_Name__c, Type__r.Name FROM Product2 WHERE Name = 'AI Night'];
         Assert.areEqual('AI', e.Type__r.Name);
 
         // a brand new type picked by an organizer flows into the event's name field
         Gatherly_Type__c hack = new Gatherly_Type__c(Name = 'Hackathon', Catchphrase__c = 'Code. Compete. Ship.', Line_Color__c = 'Lime');
         insert hack;
         Venue__c v = [SELECT Id FROM Venue__c LIMIT 1];
-        Gatherly_Event__c h = new Gatherly_Event__c(
+        Product2 h = new Product2(Is_Event__c = true, 
             Name = 'Night Hack', Type__c = hack.Id, Status__c = 'Draft', Venue__c = v.Id,
             Start__c = System.now().addDays(40), End__c = System.now().addDays(40).addHours(3)
         );
         insert h;
-        Assert.areEqual('Hackathon', [SELECT Type_Name__c FROM Gatherly_Event__c WHERE Id = :h.Id].Type_Name__c);
+        Assert.areEqual('Hackathon', [SELECT Type_Name__c FROM Product2 WHERE Id = :h.Id].Type_Name__c);
 
         // duplicates (any case) and renames of a type in use are refused
         Assert.isFalse(Database.insert(new Gatherly_Type__c(Name = 'hackathon', Catchphrase__c = 'A. B. C.', Line_Color__c = 'Green'), false).isSuccess());
@@ -548,14 +608,14 @@ private class GatherlyServiceTest {
 
     @IsTest
     static void deletingOrReplacingAPictureUpdatesTheSite() {
-        Gatherly_Event__c e = ev('AI Night');
+        Product2 e = ev('AI Night');
         Id v1 = attachPicture(e.Id, 'png');
-        String first = [SELECT Image_URL__c FROM Gatherly_Event__c WHERE Id = :e.Id].Image_URL__c;
+        String first = [SELECT Image_URL__c FROM Product2 WHERE Id = :e.Id].Image_URL__c;
         Assert.isNotNull(first);
 
         // a second picture is added: both are listed, newest first
         Id v2 = attachPicture(e.Id, 'jpg');
-        List<String> urls = [SELECT Image_URLs__c FROM Gatherly_Event__c WHERE Id = :e.Id].Image_URLs__c.split('\n');
+        List<String> urls = [SELECT Image_URLs__c FROM Product2 WHERE Id = :e.Id].Image_URLs__c.split('\n');
         Assert.areEqual(2, urls.size());
         Assert.areNotEqual(first, urls[0], 'newest picture comes first');
 
@@ -563,11 +623,11 @@ private class GatherlyServiceTest {
         Id docOld = [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :v1].ContentDocumentId;
         Id docNew = [SELECT ContentDocumentId FROM ContentVersion WHERE Id = :v2].ContentDocumentId;
         delete [SELECT Id FROM ContentDocument WHERE Id = :docNew];
-        Assert.areEqual(first, [SELECT Image_URL__c FROM Gatherly_Event__c WHERE Id = :e.Id].Image_URL__c);
+        Assert.areEqual(first, [SELECT Image_URL__c FROM Product2 WHERE Id = :e.Id].Image_URL__c);
 
         // deleting the last picture clears the event, which stays published and shows the type artwork
         delete [SELECT Id FROM ContentDocument WHERE Id = :docOld];
-        Gatherly_Event__c after = [SELECT Image_URL__c, Image_URLs__c, Status__c FROM Gatherly_Event__c WHERE Id = :e.Id];
+        Product2 after = [SELECT Image_URL__c, Image_URLs__c, Status__c FROM Product2 WHERE Id = :e.Id];
         Assert.isNull(after.Image_URL__c);
         Assert.isNull(after.Image_URLs__c);
         Assert.areEqual('Published', after.Status__c);
@@ -576,11 +636,11 @@ private class GatherlyServiceTest {
 
     @IsTest
     static void removingAFileFromTheEventClearsItsPicture() {
-        Gatherly_Event__c e = ev('AI Night');
+        Product2 e = ev('AI Night');
         attachPicture(e.Id, 'png');
-        Assert.isNotNull([SELECT Image_URL__c FROM Gatherly_Event__c WHERE Id = :e.Id].Image_URL__c);
+        Assert.isNotNull([SELECT Image_URL__c FROM Product2 WHERE Id = :e.Id].Image_URL__c);
         // Remove (not delete) the File from the record: only the link row goes away
         delete [SELECT Id FROM ContentDocumentLink WHERE LinkedEntityId = :e.Id];
-        Assert.isNull([SELECT Image_URL__c FROM Gatherly_Event__c WHERE Id = :e.Id].Image_URL__c);
+        Assert.isNull([SELECT Image_URL__c FROM Product2 WHERE Id = :e.Id].Image_URL__c);
     }
 }

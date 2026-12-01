@@ -62,14 +62,14 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Map<String, String> seatOwners; // internal pages only: seat -> "GTH-00012 · Jane Doe"
 
-    public GatherlyEventView(Gatherly_Event__c e) {
+    public GatherlyEventView(Product2 e) {
         id = e.Id;
         name = e.Name;
         eventType = e.Type_Name__c;
         status = e.Status__c;
         startsAt = e.Start__c;
         endsAt = e.End__c;
-        description = e.Description__c;
+        description = e.Description;
         imageUrl = e.Image_URL__c;
         if (String.isNotBlank(e.Image_URLs__c)) {
             for (String u : e.Image_URLs__c.split('\n')) {
@@ -93,7 +93,7 @@ public without sharing class GatherlyEventView {
         isFull = publicSeatsLeft <= 0;
     }
 
-    public GatherlyEventView withSeatMap(Gatherly_Event__c e) {
+    public GatherlyEventView withSeatMap(Product2 e) {
         rows = toInt(e.Venue__r.Rows__c);
         seatsPerRow = toInt(e.Venue__r.Seats_Per_Row__c);
         takenSeats = new List<String>(GatherlyService.takenSeats(e.Id));

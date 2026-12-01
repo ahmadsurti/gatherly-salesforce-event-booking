@@ -323,7 +323,6 @@
             </layoutItem>
         </relatedContentItems>
     </relatedContent>
-    <relatedLists><fields>NAME</fields><fields>Event__c</fields><fields>Status__c</fields><fields>Seats__c</fields><relatedList>Registration__c.Contact__c</relatedList></relatedLists>
     <relatedLists>
         <fields>OPPORTUNITY.NAME</fields>
         <fields>OPPORTUNITY.STAGE_NAME</fields>

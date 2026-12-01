@@ -4,19 +4,21 @@
  *  - once people have registered, the venue and VIP setup are frozen (seat numbers must stay valid)
  *  - a venue's seat layout is frozen once any of its events has registrations
  *  - publishing an event invites interested leads of the same event type
+ *  - every event keeps a Standard Price Book entry that matches its ticket price
+ * Events are Products with Is_Event__c on; the trigger only passes those in.
  */
 public with sharing class GatherlyEventTriggerHandler {
     /** Tests and data loads switch this off; real users must upload a picture before publishing. */
     @TestVisible
     public static Boolean requireImage = !Test.isRunningTest();
 
-    private static void checkImages(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+    private static void checkImages(List<Product2> events, Map<Id, Product2> oldMap) {
         if (!requireImage) {
             return;
         }
-        List<Gatherly_Event__c> publishing = new List<Gatherly_Event__c>();
-        for (Gatherly_Event__c e : events) {
-            Gatherly_Event__c old = oldMap == null ? null : oldMap.get(e.Id);
+        List<Product2> publishing = new List<Product2>();
+        for (Product2 e : events) {
+            Product2 old = oldMap == null ? null : oldMap.get(e.Id);
             if (e.Status__c == 'Published' && (old == null || old.Status__c != 'Published')) {
                 publishing.add(e);
             }
@@ -24,7 +26,7 @@ public with sharing class GatherlyEventTriggerHandler {
         if (publishing.isEmpty()) {
             return;
         }
-        for (Gatherly_Event__c e : publishing) {
+        for (Product2 e : publishing) {
             if (String.isBlank(e.Image_URL__c)) {
                 e.addError(
                     'Every event needs a picture before it goes live. Save it as a Draft, upload a poster (1200 x 1500 px, portrait) under Files, plus an optional 1920 x 1080 banner, then publish.'
@@ -33,13 +35,16 @@ public with sharing class GatherlyEventTriggerHandler {
         }
     }
 
-    public static void beforeSave(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+    public static void beforeSave(List<Product2> events, Map<Id, Product2> oldMap) {
         GatherlyTypeHandler.syncEvents(events);
         checkImages(events, oldMap);
         Set<Id> venueIds = new Set<Id>();
         Datetime minStart, maxEnd;
-        for (Gatherly_Event__c e : events) {
-            Gatherly_Event__c old = oldMap == null ? null : oldMap.get(e.Id);
+        for (Product2 e : events) {
+            Product2 old = oldMap == null ? null : oldMap.get(e.Id);
+            if (old == null && e.Event_Owner__c == null) {
+                e.Event_Owner__c = UserInfo.getUserId();
+            }
             if (old != null && old.Total_Demand__c > 0) {
                 if (
                     e.Venue__c != old.Venue__c ||
@@ -60,13 +65,13 @@ public with sharing class GatherlyEventTriggerHandler {
         if (venueIds.isEmpty()) {
             return;
         }
-        List<Gatherly_Event__c> others = [
+        List<Product2> others = [
             SELECT Id, Name, Venue__c, Start__c, End__c
-            FROM Gatherly_Event__c
-            WHERE Venue__c IN :venueIds AND Start__c < :maxEnd AND End__c > :minStart WITH SYSTEM_MODE
+            FROM Product2
+            WHERE Is_Event__c = TRUE AND Venue__c IN :venueIds AND Start__c < :maxEnd AND End__c > :minStart WITH SYSTEM_MODE
         ];
-        for (Gatherly_Event__c e : events) {
-            for (Gatherly_Event__c o : others) {
+        for (Product2 e : events) {
+            for (Product2 o : others) {
                 if (o.Id != e.Id && o.Venue__c == e.Venue__c && o.Start__c < e.End__c && o.End__c > e.Start__c) {
                     e.addError('This venue is already booked for "' + o.Name + '" at that time.');
                     break;
@@ -75,9 +80,10 @@ public with sharing class GatherlyEventTriggerHandler {
         }
     }
 
-    public static void afterSave(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+    public static void afterSave(List<Product2> events, Map<Id, Product2> oldMap) {
+        GatherlyPricing.syncEntries(events);
         Set<Id> published = new Set<Id>();
-        for (Gatherly_Event__c e : events) {
+        for (Product2 e : events) {
             Boolean wasPublished = oldMap != null && oldMap.get(e.Id).Status__c == 'Published';
             if (e.Status__c == 'Published' && !wasPublished && e.Start__c > System.now()) {
                 published.add(e.Id);
@@ -100,7 +106,7 @@ public with sharing class GatherlyEventTriggerHandler {
             return;
         }
         Set<Id> locked = new Set<Id>();
-        for (Gatherly_Event__c e : [SELECT Venue__c FROM Gatherly_Event__c WHERE Venue__c IN :changed AND Total_Demand__c > 0 WITH SYSTEM_MODE]) {
+        for (Product2 e : [SELECT Venue__c FROM Product2 WHERE Is_Event__c = TRUE AND Venue__c IN :changed AND Total_Demand__c > 0 WITH SYSTEM_MODE]) {
             locked.add(e.Venue__c);
         }
         for (Venue__c v : venues) {

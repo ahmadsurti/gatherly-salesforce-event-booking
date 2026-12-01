@@ -122,7 +122,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
     newEvent() {
         this[NavigationMixin.Navigate]({
             type: 'standard__objectPage',
-            attributes: { objectApiName: 'Gatherly_Event__c', actionName: 'new' }
+            attributes: { objectApiName: 'Product2', actionName: 'new' }
         });
     }
 }

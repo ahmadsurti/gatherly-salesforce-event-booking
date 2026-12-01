@@ -1,7 +1,3 @@
-trigger GatherlyEventTrigger on Gatherly_Event__c(before insert, before update, after insert, after update) {
-    if (Trigger.isBefore) {
-        GatherlyEventTriggerHandler.beforeSave(Trigger.new, Trigger.oldMap);
-    } else {
-        GatherlyEventTriggerHandler.afterSave(Trigger.new, Trigger.oldMap);
-    }
+trigger GatherlyEventTrigger on Gatherly_Event__c(before insert) {
+    // Retired: events are now Products (GatherlyProductTrigger). Removed together with the old object.
 }

@@ -7,12 +7,12 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static List<GatherlyEventView> getEvents() {
         List<GatherlyEventView> out = new List<GatherlyEventView>();
-        for (Gatherly_Event__c e : [
-            SELECT Id, Name, Status__c, Type_Name__c, Start__c, End__c, Description__c, Image_URL__c, Image_URLs__c, Tagline__c,
+        for (Product2 e : [
+            SELECT Id, Name, Status__c, Type_Name__c, Start__c, End__c, Description, Image_URL__c, Image_URLs__c, Tagline__c,
                 Special_Requests__c, Reserved_VIP_Seats__c, Capacity__c, Public_Seats_Left__c, VIP_Seats_Left__c,
                 Seats_Booked__c, VIP_Seats_Given__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c
-            FROM Gatherly_Event__c
-            WHERE Status__c = 'Published' AND Start__c > :System.now()
+            FROM Product2
+            WHERE Is_Event__c = TRUE AND Status__c = 'Published' AND Start__c > :System.now()
             WITH SYSTEM_MODE ORDER BY Start__c
             LIMIT 100
         ]) {
@@ -25,7 +25,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static GatherlyEventView getEvent(Id eventId) {
         try {
-            Gatherly_Event__c e = GatherlyService.getEvent(eventId);
+            Product2 e = GatherlyService.getEvent(eventId);
             if (e.Status__c != 'Published') {
                 throw new GatherlyService.GatherlyException('This event is not available.');
             }
