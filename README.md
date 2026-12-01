@@ -1,9 +1,30 @@
-# Gatherly
+# Gatherly: Event Booking on Salesforce Experience Cloud
 
-A small event-booking app on Salesforce. Guests browse events on a public site (no login), pick their exact seats on a seat map, and book. When an event is full they join an interested list and become Leads, so the team can win them back when a similar event comes up.
+Book real seats, not just tickets. A BookMyShow-style event booking app built with Lightning Web Components, Apex and Experience Cloud. Guests browse events on a public site (no login), pick their exact seats on a seat map, and book. When an event is full they join an interested list and become Leads, so the team can win them back when a similar event comes up.
+
+![Gatherly home page](docs/screenshots/01-hero-desktop.png)
 
 **Public site:** https://orgfarm-f671cb47f6-dev-ed.develop.my.site.com/gatherly/
 **Org:** Traction Developer Edition (alias `practice`)
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Event cards](docs/screenshots/02-event-cards.png) | ![Event page](docs/screenshots/03-event-page.png) |
+| Event cards with a catchphrase and a coloured type line | Event page with speakers and availability |
+| ![Seat map](docs/screenshots/04-seat-map.png) | ![Booking confirmed](docs/screenshots/06-confirmation.png) |
+| Pick your exact seats | Confirmation ticket |
+| ![Sold out tooltip](docs/screenshots/07-sold-out-tooltip.png) | ![Phone](docs/screenshots/08-phone-home.png) |
+| Sold out leads to the interested list | On a phone |
+| ![Dashboard](docs/screenshots/10-dashboard.png) | ![Approval inbox](docs/screenshots/11-approval-inbox.png) |
+| Organizer dashboard: demand against capacity | Approver inbox for reserved seats |
+| ![Venue seat layout](docs/screenshots/12-venue-seat-layout.png) | ![Event record](docs/screenshots/13-event-record.png) |
+| Venue seat layout in Salesforce | Event record with speakers and registrations |
+| ![Event types](docs/screenshots/14-event-types.png) | ![Confirmation email](docs/screenshots/15-confirmation-email.png) |
+| Event type catalog | Confirmation email (rendered from the real template) |
+
+All data in the screenshots is sample data.
 
 ## Who does what
 
