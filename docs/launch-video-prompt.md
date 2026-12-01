@@ -72,6 +72,11 @@ RULES
 - Export MP4, 1920x1080 and 1080x1920, plus a still frame of the closing logo.
 ```
 
+## Prompt v2: SaaS launch-video style
+
+Use this one when you want a punchy product-launch video (kinetic type, UI close-ups, fast cuts) instead of a calm walkthrough. Same screenshots, same file names.
+
+\
 ## After the video
 
 Save the exported MP4 to `docs/` or attach it to a GitHub Release, and link it from the top of the README next to the screenshots.
