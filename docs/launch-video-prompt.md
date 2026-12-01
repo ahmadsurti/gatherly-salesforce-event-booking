@@ -76,7 +76,37 @@ RULES
 
 Use this one when you want a punchy product-launch video (kinetic type, UI close-ups, fast cuts) instead of a calm walkthrough. Same screenshots, same file names.
 
-\
+```
+Make a 35 to 40 second SaaS product launch video for Gatherly. Think Linear, Vercel and Notion launch videos: confident, fast, typographic, with the product doing the talking. Export 16:9 and 9:16.
+
+PRODUCT: Gatherly is an event booking app on Salesforce Experience Cloud. Guests pick their exact seat on a real seat map and book in seconds. Organizers see demand and run everything inside Salesforce. Tagline: "Bring people together."
+
+STRUCTURE (cut on the beat, about 2 to 4 seconds per scene)
+1. HOOK, 0 to 3s: dark green screen, a huge Forum headline types on: "Events shouldn't feel like forms." Hard cut.
+2. THE REVEAL, 3 to 6s: the G logo draws itself (branding/g_loader.svg) and snaps into the hero card (01-hero-desktop). Slow push-in, glow pulses.
+3. BROWSE, 6 to 12s: event cards fly in from the sides in a staggered stack (02-event-cards, 02b-event-card-photo). Caption: "Every event, designed." Callout chips pop on the type lines: AI, Dinner, Hackathon, Conference.
+4. PICK YOUR SEAT, 12 to 19s: tight crop on the seat map (04-seat-map). An animated cursor picks three seats, and they fill green one by one. Caption: "Pick the exact seat."
+5. BOOK, 19 to 24s: the form slides in and the ticket drops in with a soft bounce (05-booking-form, 06-confirmation, 15-confirmation-email). Caption: "Confirmed in seconds."
+6. SOLD OUT, 24 to 28s: the cursor hovers "Continue anyway" and the tooltip appears (07-sold-out-tooltip). Caption: "Full? Not a dead end."
+7. FOR ORGANIZERS, 28 to 34s: dashboard bars grow in and the orange overflow bar flashes (10-dashboard), then the approval inbox (11-approval-inbox). Caption: "Know what to run next."
+8. PHONES, 34 to 36s: two phone frames rise in (08-phone-home, 09-phone-event).
+9. CLOSE, 36 to 40s: the G logo, "Gatherly", "Bring people together.", and the GitHub repo name.
+
+MOTION LANGUAGE
+- Kinetic typography in Forum, one idea per line, words animate in and out.
+- UI always in a rounded 28px frame with a soft green shadow, slight 3D tilt, subtle parallax. Push-ins and tight crops on the exact part of the screen that matters, never the whole screenshot at rest.
+- Smooth masks and matched-position cuts between scenes, plus quick whip-pan transitions. No slow fades.
+- An animated cursor with a click ripple for every interaction.
+- Numbers count up (the live event count, seats filled).
+- Pacing: fast and rhythmic. Add a short beat of silence before the final logo.
+
+BRAND (strict): only Signal Lime #92FF55, Move Green #0F3B27, Soft White #F7F9F7, Orange #FF7036, Ice #BFF2F0, Mint #CFF1D2. Fonts: Forum for headlines, Comfortaa for UI text. No emojis, stock photos, people or cartoons.
+
+AUDIO: modern electronic or minimal piano-and-beat track around 110 to 120 BPM, building to a drop on the seat-map scene. Subtle UI click and chime sound effects. No voiceover.
+
+RULES: use only the attached screenshots, never invent features, prices, numbers or logos. Do not mention payments. All data is sample data.
+```
+
 ## After the video
 
 Save the exported MP4 to `docs/` or attach it to a GitHub Release, and link it from the top of the README next to the screenshots.
