@@ -85,7 +85,7 @@ public without sharing class GatherlyService {
 
     public static Gatherly_Event__c getEvent(Id eventId) {
         List<Gatherly_Event__c> events = [
-            SELECT Id, Name, OwnerId, Status__c, Type_Name__c, Start__c, End__c, Description__c, Image_URL__c, Image_URLs__c, Tagline__c,
+            SELECT Id, Name, OwnerId, Status__c, Type_Name__c, Type__r.Lead_Queue__c, Start__c, End__c, Description__c, Image_URL__c, Image_URLs__c, Tagline__c,
                 Special_Requests__c, Reserved_VIP_Seats__c, Capacity__c, Public_Capacity__c, Public_Seats_Left__c,
                 VIP_Seats_Left__c, Seats_Booked__c, VIP_Seats_Given__c, Pending_Requests__c,
                 Venue__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c, Venue__r.Rows__c, Venue__r.Seats_Per_Row__c
@@ -222,7 +222,7 @@ public without sharing class GatherlyService {
             sorted.sort();
             Registration__c reg = newRegistration(eventId, g, CONFIRMED, sorted.size());
             reg.Seat_Labels__c = String.join(sorted, ', ');
-            reg.Contact__c = findOrCreateContact(g, e.OwnerId);
+            reg.Contact__c = findOrCreateContact(g, e.OwnerId, eventId);
             insert as system reg;
             insertSeats(reg.Id, eventId, sorted, false);
             return resultOf(reg.Id, sorted);
@@ -296,7 +296,7 @@ public without sharing class GatherlyService {
                     'Only ' + e.VIP_Seats_Left__c + ' VIP seat(s) left - this request needs ' + reg.Seats__c + '.'
                 );
             }
-            reg.Contact__c = findOrCreateContact(guestOf(reg), e.OwnerId);
+            reg.Contact__c = findOrCreateContact(guestOf(reg), e.OwnerId, e.Id);
             reg.Status__c = APPROVED;
             reg.Seat_Labels__c = String.join(free, ', ');
             reg.Decided_By__c = UserInfo.getUserId();
@@ -359,22 +359,22 @@ public without sharing class GatherlyService {
         return cs.isEmpty() ? null : cs[0].Id;
     }
 
-    /** Paying guest: reuse the Contact, else convert their Lead, else create Account + Contact. */
-    public static Id findOrCreateContact(Guest g, Id ownerId) {
-        Id contactId = existingContactId(g.email);
-        if (contactId != null) {
-            return contactId;
+    /**
+     * Paying guest: reuse the Contact (or create Account + Contact). The lead for THIS event is converted
+     * into it, so the same person's leads for other events stay open.
+     */
+    public static Id findOrCreateContact(Guest g, Id ownerId, Id eventId) {
+        Lead lead = openLeadFor(g.email, eventId);
+        List<Contact> existing = [SELECT Id, AccountId FROM Contact WHERE Email = :g.email WITH SYSTEM_MODE ORDER BY CreatedDate LIMIT 1];
+        if (!existing.isEmpty()) {
+            if (lead != null && existing[0].AccountId != null) {
+                convertLead(lead.Id, existing[0].AccountId, ownerId, existing[0].Id);
+            }
+            return existing[0].Id;
         }
         Account acc = findOrCreateAccount(g, ownerId);
-        List<Lead> leads = [
-            SELECT Id
-            FROM Lead
-            WHERE Email = :g.email AND IsConverted = FALSE
-            WITH SYSTEM_MODE ORDER BY CreatedDate
-            LIMIT 1
-        ];
-        if (!leads.isEmpty()) {
-            Id converted = convertLead(leads[0].Id, acc.Id, ownerId);
+        if (lead != null) {
+            Id converted = convertLead(lead.Id, acc.Id, ownerId, null);
             if (converted != null) {
                 return converted;
             }
@@ -388,8 +388,36 @@ public without sharing class GatherlyService {
             LeadSource = 'Web',
             OwnerId = ownerId
         );
-        insert as system c;
+        saveAllowingDuplicates(c);
         return c.Id;
+    }
+
+    /** The open lead for this person and event; failing that, an open lead that is not tied to any event yet. */
+    private static Lead openLeadFor(String email, Id eventId) {
+        List<Lead> leads = [
+            SELECT Id
+            FROM Lead
+            WHERE Email = :email AND IsConverted = FALSE AND (Interested_Event__c = :eventId OR Interested_Event__c = NULL)
+            WITH SYSTEM_MODE
+            ORDER BY Interested_Event__c NULLS LAST, CreatedDate
+            LIMIT 1
+        ];
+        return leads.isEmpty() ? null : leads[0];
+    }
+
+    /**
+     * Soft duplicate warnings: Salesforce duplicate rules still run and record the match (Duplicate Record Sets,
+     * the "Potential Duplicates" panel), but a possible duplicate never stops a guest from booking.
+     */
+    private static void saveAllowingDuplicates(SObject rec) {
+        Database.DMLOptions opts = new Database.DMLOptions();
+        opts.duplicateRuleHeader.allowSave = true;
+        Database.SaveResult res = rec.Id == null
+            ? Database.insert(rec, opts, AccessLevel.SYSTEM_MODE)
+            : Database.update(rec, opts, AccessLevel.SYSTEM_MODE);
+        if (!res.isSuccess()) {
+            throw new GatherlyException(res.getErrors()[0].getMessage());
+        }
     }
 
     private static Account findOrCreateAccount(Guest g, Id ownerId) {
@@ -399,20 +427,25 @@ public without sharing class GatherlyService {
             return accs[0];
         }
         Account a = new Account(Name = name, OwnerId = ownerId);
-        insert as system a;
+        saveAllowingDuplicates(a);
         return a;
     }
 
-    private static Id convertLead(Id leadId, Id accountId, Id ownerId) {
+    private static Id convertLead(Id leadId, Id accountId, Id ownerId, Id contactId) {
         try {
             LeadStatus convertedStatus = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = TRUE WITH SYSTEM_MODE LIMIT 1];
             Database.LeadConvert lc = new Database.LeadConvert();
             lc.setLeadId(leadId);
             lc.setAccountId(accountId);
+            if (contactId != null) {
+                lc.setContactId(contactId);
+            }
             lc.setConvertedStatus(convertedStatus.MasterLabel);
             lc.setDoNotCreateOpportunity(true);
             lc.setOwnerId(ownerId);
-            Database.LeadConvertResult res = Database.convertLead(lc, true, AccessLevel.SYSTEM_MODE);
+            Database.DMLOptions opts = new Database.DMLOptions();
+            opts.duplicateRuleHeader.allowSave = true; // converting must not stop on a possible duplicate
+            Database.LeadConvertResult res = Database.convertLead(lc, opts, AccessLevel.SYSTEM_MODE);
             return res.isSuccess() ? res.getContactId() : null;
         } catch (Exception ex) {
             System.debug(LoggingLevel.WARN, 'Lead conversion skipped: ' + ex.getMessage());
@@ -422,29 +455,25 @@ public without sharing class GatherlyService {
 
     /**
      * Not a paying guest (interested / rejected): link an existing Contact if they already are one,
-     * otherwise reuse or create a Lead tagged with the event type.
+     * otherwise reuse this event's Lead (or adopt a lead with no event) or create a new Lead for this event.
      */
+    @TestVisible
     private static void linkAsProspect(Registration__c reg, Guest g, Gatherly_Event__c e) {
         Id contactId = existingContactId(g.email);
         if (contactId != null) {
             reg.Contact__c = contactId;
             return;
         }
-        List<Lead> leads = [
-            SELECT Id
-            FROM Lead
-            WHERE Email = :g.email AND IsConverted = FALSE
-            WITH SYSTEM_MODE ORDER BY CreatedDate
-            LIMIT 1
-        ];
+        Lead found = openLeadFor(g.email, e.Id);
         Lead l;
-        if (!leads.isEmpty()) {
-            l = new Lead(Id = leads[0].Id, Interest_Type__c = e.Type_Name__c);
+        if (found != null) {
+            l = new Lead(Id = found.Id, Interest_Type__c = e.Type_Name__c, Interested_Event__c = e.Id);
             if (g.phone != null) {
                 l.Phone = g.phone;
             }
-            update as system l;
+            saveAllowingDuplicates(l);
         } else {
+            // one lead per person per event: a new event means a new lead (duplicate rules warn, never block)
             l = new Lead(
                 FirstName = g.firstName,
                 LastName = g.lastName,
@@ -453,11 +482,24 @@ public without sharing class GatherlyService {
                 Company = g.company != null ? g.company : 'Individual',
                 LeadSource = 'Web',
                 Interest_Type__c = e.Type_Name__c,
-                OwnerId = e.OwnerId
+                Interested_Event__c = e.Id,
+                OwnerId = leadOwnerFor(e)
             );
-            insert as system l;
+            saveAllowingDuplicates(l);
         }
         reg.Lead__c = l.Id;
+    }
+
+    /** New leads go to the queue set on the event's type (the team that follows up that kind of event), else the event owner. */
+    private static Id leadOwnerFor(Gatherly_Event__c e) {
+        String queue = e.Type__r?.Lead_Queue__c;
+        if (String.isNotBlank(queue)) {
+            List<Group> q = [SELECT Id FROM Group WHERE Type = 'Queue' AND DeveloperName = :queue.trim() WITH SYSTEM_MODE LIMIT 1];
+            if (!q.isEmpty()) {
+                return q[0].Id;
+            }
+        }
+        return e.OwnerId;
     }
 
     // ---------------------------------------------------------------- helpers

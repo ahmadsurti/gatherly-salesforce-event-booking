@@ -3,6 +3,9 @@
  * Lead.Gatherly_Invite_Event__c. The "Gatherly - Send Event Invite" flow emails them from there
  * (flow email alerts have a much higher daily limit than Apex email in this org).
  *
+ * Gatherly keeps one lead per person per event, so a person can have several leads of one type; they still
+ * get a single invite (the newest lead is stamped).
+ *
  * A lead counts as interested in a type if they joined the interested list / were rejected for an
  * event of that type, or a sales rep set Gatherly Interest on them.
  */
@@ -15,7 +18,7 @@ public without sharing class GatherlyInviteJob implements Queueable {
 
     public void execute(QueueableContext ctx) {
         List<Lead> updates = new List<Lead>();
-        Set<Id> seen = new Set<Id>();
+        Set<String> invited = new Set<String>(); // one invite per person, even if they have several event leads
         for (Gatherly_Event__c e : [SELECT Id, Type_Name__c FROM Gatherly_Event__c WHERE Id IN :eventIds WITH SYSTEM_MODE]) {
             Set<Id> leadIds = new Set<Id>();
             for (Registration__c r : [
@@ -26,7 +29,7 @@ public without sharing class GatherlyInviteJob implements Queueable {
                 leadIds.add(r.Lead__c);
             }
             for (Lead l : [
-                SELECT Id
+                SELECT Id, Email
                 FROM Lead
                 WHERE
                     IsConverted = FALSE
@@ -35,9 +38,9 @@ public without sharing class GatherlyInviteJob implements Queueable {
                     OR Interest_Type__c = :e.Type_Name__c)
                     AND (Gatherly_Invite_Event__c = NULL
                     OR Gatherly_Invite_Event__c != :e.Id)
-                WITH SYSTEM_MODE LIMIT 5000
+                WITH SYSTEM_MODE ORDER BY CreatedDate DESC LIMIT 5000
             ]) {
-                if (seen.add(l.Id)) {
+                if (invited.add(e.Id + l.Email.toLowerCase())) {
                     updates.add(new Lead(Id = l.Id, Gatherly_Invite_Event__c = e.Id));
                 }
             }

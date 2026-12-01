@@ -301,6 +301,56 @@ private class GatherlyServiceTest {
     }
 
     @IsTest
+    static void everyEventGetsItsOwnLeadAndBookingConvertsOnlyThatOne() {
+        Gatherly_Event__c dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
+        Gatherly_Event__c ai = GatherlyService.getEvent(ev('AI Night').Id);
+        GatherlyService.Guest g = guest('Mia', 'mia@example.com');
+
+        GatherlyService.linkAsProspect(new Registration__c(), g, dinner);
+        GatherlyService.linkAsProspect(new Registration__c(), g, dinner); // same event again: reused
+        GatherlyService.linkAsProspect(new Registration__c(), g, ai); // another event: new lead
+        List<Lead> leads = [SELECT Interested_Event__c FROM Lead WHERE Email = 'mia@example.com' ORDER BY CreatedDate];
+        Assert.areEqual(2, leads.size(), 'one lead per person per event');
+        Assert.areEqual(dinner.Id, leads[0].Interested_Event__c);
+        Assert.areEqual(ai.Id, leads[1].Interested_Event__c);
+
+        GatherlyService.bookSeats(dinner.Id, g, new List<String>{ 'A1' });
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = TRUE AND Interested_Event__c = :dinner.Id]);
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE AND Interested_Event__c = :ai.Id], 'the other event lead stays open');
+        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
+
+        // She is a contact now: booking the AI event converts her AI lead into the SAME contact
+        GatherlyService.bookSeats(ai.Id, g, new List<String>{ 'B1' });
+        Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE]);
+        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
+    }
+
+    @IsTest
+    static void newLeadsGoToTheQueueOfTheirEventType() {
+        Group q = new Group(Name = 'Test Dinner Team', DeveloperName = 'Test_Dinner_Team', Type = 'Queue');
+        System.runAs(new User(Id = UserInfo.getUserId())) { // setup objects and normal records cannot mix in one transaction
+            insert q;
+            insert new QueueSobject(QueueId = q.Id, SobjectType = 'Lead');
+        }
+        Gatherly_Event__c dinner = [SELECT Type__c FROM Gatherly_Event__c WHERE Name = 'Founders Dinner'];
+        update new Gatherly_Type__c(Id = dinner.Type__c, Lead_Queue__c = 'Test_Dinner_Team');
+
+        GatherlyService.linkAsProspect(new Registration__c(), guest('Q', 'q@example.com'), GatherlyService.getEvent(ev('Founders Dinner').Id));
+        GatherlyService.linkAsProspect(new Registration__c(), guest('N', 'n@example.com'), GatherlyService.getEvent(ev('AI Night').Id));
+        Assert.areEqual(q.Id, [SELECT OwnerId FROM Lead WHERE Email = 'q@example.com'].OwnerId, 'Dinner leads go to the Dinner queue');
+        Assert.areEqual(UserInfo.getUserId(), [SELECT OwnerId FROM Lead WHERE Email = 'n@example.com'].OwnerId, 'a type with no queue falls back to the event owner');
+    }
+
+    @IsTest
+    static void aLeadWithNoEventIsAdoptedByTheFirstEvent() {
+        insert new Lead(LastName = 'Rep', Email = 'rep@example.com', Company = 'Acme');
+        Gatherly_Event__c dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
+        GatherlyService.linkAsProspect(new Registration__c(), guest('Rep', 'rep@example.com'), dinner);
+        Lead l = [SELECT Interested_Event__c FROM Lead WHERE Email = 'rep@example.com'];
+        Assert.areEqual(dinner.Id, l.Interested_Event__c, 'a rep-made lead is adopted, not duplicated');
+    }
+
+    @IsTest
     static void publishingInvitesInterestedLeadsOfSameType() {
         Id dinner = ev('Founders Dinner').Id;
         Lead fromList = new Lead(LastName = 'Old', Email = 'old@example.com', Company = 'Old');
