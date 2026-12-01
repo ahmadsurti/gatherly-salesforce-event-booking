@@ -1,0 +1,85 @@
+<template>
+    <div class="sheet">
+        <header class="head">
+            <div>
+                <p class="eyebrow">Gatherly · Approvals</p>
+                <h1>Reserved-seat <span class="accent-italic">requests</span> <span class="count num">{pendingCount}</span></h1>
+                <p class="lede">Guests who asked for a reserved seat after the public seats sold out. Approve to give them a seat; reject to keep them as a lead.</p>
+            </div>
+            <button class="btn btn-ghost" onclick={load}>Refresh</button>
+        </header>
+
+        <template lwc:if={loading}>
+            <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+        </template>
+        <template lwc:if={error}>
+            <p class="alert" role="alert">{error}</p>
+        </template>
+        <template lwc:if={cannotDecide}>
+            <p class="alert" role="alert">You can see requests, but only the Event Approver can approve or reject them.</p>
+        </template>
+
+        <template lwc:if={hasPending}>
+            <div class="cards">
+                <template for:each={pending} for:item="r">
+                    <article key={r.id} class="card">
+                        <header class="card__head">
+                            <div>
+                                <h2>{r.guestName}</h2>
+                                <p class="muted">{r.company}</p>
+                            </div>
+                            <span class="ref num">{r.reference}</span>
+                        </header>
+                        <dl class="facts">
+                            <div><dt>Event</dt><dd>{r.eventName}</dd></div>
+                            <div><dt>When</dt><dd>{r.when} · {r.venue}</dd></div>
+                            <div><dt>Asking for</dt><dd class="num">{r.seatsText}</dd></div>
+                            <div><dt>Contact</dt><dd>{r.email}<template lwc:if={r.phone}> · {r.phone}</template></dd></div>
+                        </dl>
+                        <template lwc:if={r.note}><blockquote class="note">{r.note}</blockquote></template>
+                        <footer class="card__foot">
+                            <span class={r.fitClass}>{r.fitText} · {r.vipText}</span>
+                            <div class="buttons">
+                                <button class="btn btn-ghost" data-id={r.id} onclick={handleReject} disabled={r.rejectDisabled}>Reject</button>
+                                <button class="btn btn-primary" data-id={r.id} onclick={handleApprove} disabled={r.approveDisabled}>Approve</button>
+                            </div>
+                        </footer>
+                    </article>
+                </template>
+            </div>
+        </template>
+        <template lwc:elseif={inbox}>
+            <p class="empty">All caught up. No requests are waiting.</p>
+        </template>
+
+        <template lwc:if={hasRecent}>
+            <section class="recent">
+                <h2>Decided in the last 30 days</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th scope="col">Ref</th>
+                            <th scope="col">Guest</th>
+                            <th scope="col">Event</th>
+                            <th scope="col">Seats</th>
+                            <th scope="col">Decision</th>
+                            <th scope="col">When</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <template for:each={recent} for:item="r">
+                            <tr key={r.id}>
+                                <td class="num">{r.reference}</td>
+                                <td>{r.guestName}</td>
+                                <td>{r.eventName}</td>
+                                <td class="num">{r.seatsText}</td>
+                                <td><span class={r.statusClass}>{r.status}</span></td>
+                                <td class="muted">{r.decided}</td>
+                            </tr>
+                        </template>
+                    </tbody>
+                </table>
+            </section>
+        </template>
+    </div>
+</template>

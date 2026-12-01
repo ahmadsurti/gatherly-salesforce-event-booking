@@ -1,0 +1,83 @@
+# Gatherly
+
+A small event-booking app on Salesforce. Guests browse events on a public site (no login), pick their exact seats on a seat map, and book. When an event is full they join an interested list and become Leads, so the team can win them back when a similar event comes up.
+
+**Public site:** https://orgfarm-f671cb47f6-dev-ed.develop.my.site.com/gatherly/
+**Org:** Traction Developer Edition (alias `practice`)
+
+## Who does what
+
+| Role | App | Can do |
+|---|---|---|
+| Guest (public, no login) | Gatherly site | Browse events, book seats, send a VIP request, join an interested list |
+| Event Organizer | **Gatherly** | Dashboard, Gatherly Events, Venues, Registrations (read-only), Leads, Contacts, Accounts, Reports |
+| Event Approver | **Gatherly Approvals** | Approve or reject VIP requests. Nothing else |
+
+Access comes from the permission sets `Gatherly_Organizer`, `Gatherly_Approver` and `Gatherly_Admin`. Only users with the **Gatherly: Approve Requests** custom permission can decide VIP requests, and the Apex checks this as well as the UI.
+
+## Event types
+Every event has an **Event Type** (the Event Types tab in the Gatherly app, 13 are loaded: AI, Dinner, Workshop/Seminar, Conference, Hackathon, Meetup, Networking Mixer, Panel Discussion, Product Launch, Masterclass, Pitch Night, Career Fair, Gala). A type holds a three-word catchphrase and a line colour for the public card. Missing one? Use **New** in the event's type lookup. The public site builds its filter chips from the types of live events, so a new type appears as soon as an event uses it. Interested leads remember the type, so publishing a new event of that type emails them. A type in use cannot be renamed.
+
+## Setting up an event (what the public card needs)
+1. Create the event as a **Draft**: name, type, venue, times, description, tagline, optional VIP setup.
+2. Upload a picture under **Files** on the event. Recommended: **1600 x 1000 px** (16:10 landscape), JPG or PNG, under 3 MB, subject in the centre (the card crops the sides). A public link is made and saved on the event automatically.
+3. Add **Speakers** (name, designation, optional photo under Files). No photo gives a generated avatar; no speakers hides the section.
+4. Set Status to **Published**. Publishing is blocked until the picture exists.
+
+## Booking rules
+
+1. **Seats available:** the guest picks seats and the booking is confirmed straight away. They become a Contact (with an Account) and get a confirmation email.
+2. **Full, Special Requests off:** the guest sees that the event is full and can still go through the form. The last step is **Join the interested list**: they become a Lead tagged with the event type, get no seat and no email.
+3. **Special Requests (VIP) on:** the Organizer must set **Reserved VIP Seats** (the front seats, A1, A2, ...). The public books the rest. Once public seats sell out, guests can **send a VIP request**:
+   - **Approved:** the next free reserved seats are assigned and an acceptance email is sent.
+   - **Rejected:** the guest becomes a Lead.
+   - When the reserved seats run out, the event is truly full and further guests join the interested list.
+4. **No overbooking, ever:** the venue's rows × seats is a hard capacity.
+5. **No double booking:** the event row is locked (`FOR UPDATE`) while seats are checked, and `Booked_Seat__c.Seat_Key__c` (event + seat) is a **unique** field, so the database rejects a second copy of any seat.
+6. **No duplicate people:** guests are matched by email. Existing Contacts are reused, an existing Lead is converted when that person books, and existing Leads are reused for interest.
+7. **Event types** (AI, Dinner, Workshop/Seminar): publishing an event invites the interested Leads of that type by email.
+8. Other rules: no overlapping events at a venue; the venue layout and VIP setup are frozen once people have registered; a booking or request is limited to 1–10 seats; there are no payments, refunds or cancellations (out of scope for this version).
+
+## Data model
+
+- `Venue__c`: City, Address, Rows, Seats per Row, Capacity (formula).
+- `Gatherly_Event__c`: Type, Status (Draft/Published), Venue, Start/End, Special Requests, Reserved VIP Seats. Roll-ups and formulas cover seats booked, VIP given, pending requests, interested seats, total demand, fill rate, demand vs capacity and overflow.
+- `Registration__c` (`GTH-00001`): child of Event. Status is Confirmed, Requested, Approved, Rejected or Interested. Holds the guest details plus links to a Contact or Lead.
+- `Booked_Seat__c`: child of Registration. One row per taken seat, with a unique Seat Key.
+- Lead fields: Gatherly Interest (type), Last Invited To (the event), and invite formula fields used in the email.
+
+## Code map
+
+| Piece | Files |
+|---|---|
+| Booking rules | `classes/GatherlyService.cls` |
+| Public site API | `classes/GatherlySiteController.cls` |
+| Approver inbox | `classes/GatherlyApprovalController.cls` |
+| Organizer dashboard | `classes/GatherlyDashboardController.cls` |
+| Event/venue rules, invite job | `classes/GatherlyEventTriggerHandler.cls`, `classes/GatherlyInviteJob.cls`, `triggers/` |
+| Tests (16, includes double-booking) | `classes/GatherlyServiceTest.cls` |
+| UI | `lwc/gatherlySite`, `lwc/gatherlySeatMap`, `lwc/gatherlyEventSeatMap`, `lwc/gatherlyOrganizerDashboard`, `lwc/gatherlyApprovalInbox` |
+| Emails | `email/Gatherly_Emails/*`, `workflows/*` (email alerts), `flows/Gatherly_*` |
+| Site | `digitalExperiences/site/Gatherly1`, `networks/Gatherly`, `profiles/Gatherly Profile` |
+
+## Emails
+
+Emails are sent by three record-triggered flows (booking confirmed, VIP approved, event invite) using branded templates. If an email can't be sent, the flow's fault path skips it and **the booking still saves**. Sample-data guests (`@example.com`) are never emailed.
+
+> **Developer Edition limit:** this org can send only **15 emails per day**, which resets every 24 hours. A production org allows thousands. Test emails with your own address and only a few at a time.
+
+## Common commands
+
+```powershell
+sf project deploy start --source-dir force-app --target-org practice
+```
+
+```powershell
+sf apex run test --class-names GatherlyServiceTest --code-coverage --target-org practice --wait 10
+```
+
+```powershell
+sf community publish --name Gatherly --target-org practice
+```
+
+Sample data: `scripts/apex/seed-1-venues-events.apex`, then `scripts/apex/seed-2-bookings.apex` (edit the settings at the top for each event). Users: `scripts/apex/create-users.apex` (already run).

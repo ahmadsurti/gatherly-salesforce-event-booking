@@ -1,0 +1,45 @@
+<template>
+    <div class="map">
+        <div class="stage-wrap">
+            <div class="stage-bar">{stageLabel}</div>
+        </div>
+        <div class="scroller">
+            <div class="grid">
+                <div class="row row--header">
+                    <span class="row-label"></span>
+                    <template for:each={columnNumbers} for:item="c">
+                        <span key={c.n} class={c.className}>{c.n}</span>
+                    </template>
+                    <span class="row-label"></span>
+                </div>
+                <template for:each={grid} for:item="row">
+                    <div key={row.letter} class="row">
+                        <span class="row-label">{row.letter}</span>
+                        <template for:each={row.seats} for:item="seat">
+                            <button
+                                key={seat.label}
+                                class={seat.className}
+                                data-seat={seat.label}
+                                title={seat.title}
+                                aria-label={seat.title}
+                                disabled={seat.disabled}
+                                onclick={handleSeat}
+                            ></button>
+                        </template>
+                        <span class="row-label">{row.letter}</span>
+                    </div>
+                </template>
+            </div>
+        </div>
+        <div class="legend">
+            <span><i class="seat seat--open"></i>Available</span>
+            <template lwc:if={selectable}><span><i class="seat seat--chosen"></i>Your pick</span></template>
+            <span><i class="seat seat--taken"></i>Taken</span>
+            <template lwc:if={hasVip}>
+                <span><i class="seat seat--vip"></i>VIP reserved</span>
+                <span><i class="seat seat--vip-taken"></i>VIP given</span>
+            </template>
+        </div>
+        <template lwc:if={message}><p class="message">{message}</p></template>
+    </div>
+</template>

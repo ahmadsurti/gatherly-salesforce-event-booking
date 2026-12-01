@@ -1,0 +1,128 @@
+@import 'c/gatherlyTheme';
+
+:host {
+    background: transparent;
+}
+
+.stage-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin-bottom: 30px;
+}
+
+.stage-bar {
+    width: min(70%, 420px);
+    padding: 8px 0;
+    border-radius: 0 0 40px 40px;
+    background: linear-gradient(180deg, var(--track), var(--mint-wash));
+    text-align: center;
+    font: 700 11px/1 var(--sans);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.scroller {
+    overflow-x: auto;
+    padding: 4px 0;
+}
+
+.grid {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: max-content;
+    margin: 0 auto;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+}
+
+.row-label,
+.col {
+    width: 24px;
+    font: 600 11px/1 var(--sans);
+    text-align: center;
+    color: var(--faint);
+}
+
+.col--aisle,
+.seat--aisle {
+    margin-right: 20px;
+}
+
+.seat {
+    display: inline-block;
+    width: 24px;
+    height: 22px;
+    padding: 0;
+    border: 1.5px solid var(--line-2);
+    border-radius: 8px 8px 4px 4px;
+    background: transparent;
+    cursor: default;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.seat--clickable {
+    cursor: pointer;
+}
+
+.seat--clickable:hover {
+    border-color: var(--green);
+    background: var(--accent-wash);
+}
+
+.seat--chosen {
+    background: var(--green);
+    border-color: var(--green);
+    cursor: pointer;
+}
+
+/* taken = filled slate */
+.seat--taken {
+    border-color: var(--track);
+    background: var(--track);
+}
+
+.seat--vip {
+    border-style: dashed;
+    border-color: var(--warn);
+}
+
+.seat--vip-taken {
+    background: var(--warn);
+    border-color: var(--warn);
+}
+
+.legend {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 24px;
+    margin-top: 30px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.legend .seat {
+    width: 15px;
+    height: 14px;
+    transform: none;
+}
+
+.message {
+    margin-top: 16px;
+    text-align: center;
+    font: 600 14px var(--sans);
+    color: var(--warn-ink);
+}

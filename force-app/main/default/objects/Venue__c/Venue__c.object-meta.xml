@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+<actionOverrides><actionName>View</actionName><comment>Gatherly page with seat map</comment><content>Venue_Record_Page</content><formFactor>Large</formFactor><skipRecordTypeSelect>false</skipRecordTypeSelect><type>Flexipage</type></actionOverrides>
+<deploymentStatus>Deployed</deploymentStatus><description>A real place with a fixed seat layout. Capacity is a hard limit.</description><enableActivities>false</enableActivities><enableBulkApi>true</enableBulkApi><enableFeeds>false</enableFeeds><enableHistory>false</enableHistory><enableReports>true</enableReports><enableSearch>true</enableSearch><enableSharing>true</enableSharing><enableStreamingApi>true</enableStreamingApi>
+<label>Venue</label><nameField><label>Venue Name</label><type>Text</type></nameField><pluralLabel>Venues</pluralLabel><searchLayouts/><sharingModel>ReadWrite</sharingModel><externalSharingModel>Private</externalSharingModel><visibility>Public</visibility>
+</CustomObject>

@@ -1,0 +1,106 @@
+<template>
+    <div class="sheet">
+        <header class="head">
+            <div>
+                <p class="eyebrow">Gatherly · Organizer</p>
+                <h1>How are our events <span class="accent-italic">doing?</span></h1>
+                <p class="lede">Seats filled against how many people actually wanted in. Amber marks demand the venue couldn't hold.</p>
+            </div>
+            <div class="head__actions">
+                <button class="btn btn-ghost" onclick={load} aria-label="Refresh">Refresh</button>
+                <button class="btn btn-primary" onclick={newEvent}>New event</button>
+            </div>
+        </header>
+
+        <template lwc:if={loading}>
+            <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+        </template>
+        <template lwc:if={error}>
+            <p class="alert" role="alert">{error}</p>
+        </template>
+
+        <template lwc:if={data}>
+            <dl class="figures">
+                <template for:each={tiles} for:item="t">
+                    <div key={t.key} class={t.className}>
+                        <dt>{t.label}</dt>
+                        <dd class="figure__value num">{t.value}</dd>
+                        <dd class="figure__sub">{t.sub}</dd>
+                    </div>
+                </template>
+            </dl>
+
+            <section class="block">
+                <div class="block__head">
+                    <div>
+                        <h2>Demand by event</h2>
+                        <p class="muted">The dark tick is the venue's capacity. Anything past it is demand we couldn't seat.</p>
+                    </div>
+                    <div class="tabs" role="toolbar" aria-label="Which events">
+                        <template for:each={scopeOptions} for:item="o">
+                            <button key={o.value} class={o.className} aria-pressed={o.pressed} data-value={o.value} onclick={handleScope}>{o.label}</button>
+                        </template>
+                    </div>
+                </div>
+
+                <template lwc:if={hasEventRows}>
+                    <ol class="events">
+                        <template for:each={eventRows} for:item="e">
+                            <li key={e.id} class="event">
+                                <div class="event__info">
+                                    <span class={e.tagClass}>{e.eventType}</span>
+                                    <button class="event__name" data-id={e.id} onclick={openRecord}>{e.name}</button>
+                                    <span class="muted small">{e.dateLabel} · {e.venue}</span>
+                                </div>
+                                <div class="event__chart">
+                                    <div class="track" title={e.summary}>
+                                        <span class="track__filled" style={e.filledStyle}></span>
+                                        <template lwc:if={e.hasOverflow}>
+                                            <span class="track__overflow" style={e.overflowStyle}></span>
+                                        </template>
+                                        <span class="track__cap" style={e.capacityStyle}></span>
+                                    </div>
+                                    <span class="small muted num">{e.summary}</span>
+                                </div>
+                                <div class="event__verdict">
+                                    <span class="demand num">{e.demandLabel}</span>
+                                    <span class={e.pillClass}>{e.advice}</span>
+                                </div>
+                            </li>
+                        </template>
+                    </ol>
+                </template>
+                <template lwc:else>
+                    <p class="empty">No events here yet.</p>
+                </template>
+            </section>
+
+            <section class="block">
+                <div class="block__head">
+                    <div>
+                        <h2>Which kind of event should we run more?</h2>
+                        <p class="muted">Demand as a share of the seats offered, per event type.</p>
+                    </div>
+                </div>
+                <div class="types">
+                    <template for:each={typeCards} for:item="t">
+                        <article key={t.eventType} class={t.className}>
+                            <div class="type__top">
+                                <span class={t.tagClass}>{t.eventType}</span>
+                                <template lwc:if={t.isTop}><span class="crown">Most wanted</span></template>
+                            </div>
+                            <span class="type__pct num">{t.demandPct}%</span>
+                            <div class="meter"><span style={t.barStyle}></span></div>
+                            <p class="type__verdict">{t.verdict}</p>
+                            <dl class="type__facts">
+                                <div><dt>Events</dt><dd class="num">{t.events}</dd></div>
+                                <div><dt>Seats filled</dt><dd class="num">{t.filled}/{t.capacity}</dd></div>
+                                <div><dt>Leads</dt><dd class="num">{t.leads}</dd></div>
+                            </dl>
+                        </article>
+                    </template>
+                </div>
+            </section>
+        </template>
+    </div>
+</template>

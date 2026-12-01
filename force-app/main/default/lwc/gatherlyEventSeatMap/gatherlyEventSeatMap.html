@@ -1,0 +1,35 @@
+<template>
+    <lightning-card title={title} icon-name="custom:custom24">
+        <lightning-button-icon slot="actions" icon-name="utility:refresh" alternative-text="Refresh" onclick={load}></lightning-button-icon>
+        <div class="slds-p-horizontal_medium slds-p-bottom_medium">
+            <template lwc:if={loading}>
+                <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+            </template>
+            <template lwc:if={error}>
+                <p class="slds-text-color_error">{error}</p>
+            </template>
+            <template lwc:if={data}>
+                <div class="stats">
+                    <template for:each={stats} for:item="s">
+                        <div key={s.label} class="stat">
+                            <span class="stat__value">{s.value}</span>
+                            <span class="stat__label">{s.label}</span>
+                        </div>
+                    </template>
+                </div>
+                <c-gatherly-seat-map
+                    rows={data.rows}
+                    seats-per-row={data.seatsPerRow}
+                    taken-seats={data.takenSeats}
+                    vip-seats={data.vipSeats}
+                    seat-owners={data.seatOwners}
+                ></c-gatherly-seat-map>
+                <template lwc:if={isEvent}>
+                    <p class="slds-text-color_weak slds-text-body_small slds-m-top_small slds-text-align_center">
+                        Hover over a taken seat to see the booking reference and guest.
+                    </p>
+                </template>
+            </template>
+        </div>
+    </lightning-card>
+</template>

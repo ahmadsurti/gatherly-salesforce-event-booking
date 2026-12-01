@@ -1,0 +1,487 @@
+/**
+ * Core Gatherly booking rules. Everything that changes seats goes through here.
+ *
+ * Double booking is prevented in two layers:
+ *  1. The event row is locked (SELECT ... FOR UPDATE) before seats are checked, so two
+ *     bookings for the same event run one after the other, never at the same time.
+ *  2. Booked_Seat__c.Seat_Key__c (event Id + seat) is a unique field, so even if the lock were
+ *     bypassed the database itself rejects a second copy of the same seat.
+ *
+ * Runs without sharing because public site guests have no record access of their own.
+ * Callers (the controllers) decide who may call what.
+ */
+public without sharing class GatherlyService {
+    public static final Integer MAX_SEATS = 10;
+    public static final String CONFIRMED = 'Confirmed';
+    public static final String REQUESTED = 'Requested';
+    public static final String APPROVED = 'Approved';
+    public static final String REJECTED = 'Rejected';
+    public static final String INTERESTED = 'Interested';
+
+    public class GatherlyException extends Exception {
+    }
+
+    public class Guest {
+        @AuraEnabled
+        public String firstName { get; set; }
+        @AuraEnabled
+        public String lastName { get; set; }
+        @AuraEnabled
+        public String email { get; set; }
+        @AuraEnabled
+        public String phone { get; set; }
+        @AuraEnabled
+        public String company { get; set; }
+    }
+
+    public class Result {
+        @AuraEnabled
+        public String reference;
+        @AuraEnabled
+        public String status;
+        @AuraEnabled
+        public List<String> seats = new List<String>();
+        public Id registrationId;
+    }
+
+    // ---------------------------------------------------------------- seat layout
+
+    /** Row-major seat labels: A1, A2 ... B1, B2 ... */
+    public static List<String> allSeats(Integer rows, Integer perRow) {
+        List<String> seats = new List<String>();
+        String letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        for (Integer r = 0; r < rows; r++) {
+            for (Integer s = 1; s <= perRow; s++) {
+                seats.add(letters.substring(r, r + 1) + s);
+            }
+        }
+        return seats;
+    }
+
+    public static List<String> allSeats(Gatherly_Event__c e) {
+        return allSeats(Integer.valueOf(e.Venue__r.Rows__c), Integer.valueOf(e.Venue__r.Seats_Per_Row__c));
+    }
+
+    /** Reserved VIP seats are the front seats of the venue (A1, A2 ...). */
+    public static List<String> vipSeats(Gatherly_Event__c e) {
+        List<String> vip = new List<String>();
+        if (!e.Special_Requests__c || e.Reserved_VIP_Seats__c == null) {
+            return vip;
+        }
+        List<String> seats = allSeats(e);
+        for (Integer i = 0; i < Math.min(Integer.valueOf(e.Reserved_VIP_Seats__c), seats.size()); i++) {
+            vip.add(seats[i]);
+        }
+        return vip;
+    }
+
+    public static Set<String> takenSeats(Id eventId) {
+        Set<String> taken = new Set<String>();
+        for (Booked_Seat__c s : [SELECT Seat_Label__c FROM Booked_Seat__c WHERE Registration__r.Event__c = :eventId WITH SYSTEM_MODE]) {
+            taken.add(s.Seat_Label__c);
+        }
+        return taken;
+    }
+
+    public static Gatherly_Event__c getEvent(Id eventId) {
+        List<Gatherly_Event__c> events = [
+            SELECT Id, Name, OwnerId, Status__c, Type_Name__c, Start__c, End__c, Description__c, Image_URL__c, Image_URLs__c, Tagline__c,
+                Special_Requests__c, Reserved_VIP_Seats__c, Capacity__c, Public_Capacity__c, Public_Seats_Left__c,
+                VIP_Seats_Left__c, Seats_Booked__c, VIP_Seats_Given__c, Pending_Requests__c,
+                Venue__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c, Venue__r.Rows__c, Venue__r.Seats_Per_Row__c
+            FROM Gatherly_Event__c
+            WHERE Id = :eventId WITH SYSTEM_MODE
+        ];
+        if (events.isEmpty()) {
+            throw new GatherlyException('This event no longer exists.');
+        }
+        return events[0];
+    }
+
+    /** Locks the event row for the rest of the transaction. Concurrent bookings queue behind it. */
+    private static Gatherly_Event__c lockEvent(Id eventId) {
+        List<Gatherly_Event__c> locked = [SELECT Id FROM Gatherly_Event__c WHERE Id = :eventId WITH SYSTEM_MODE FOR UPDATE];
+        if (locked.isEmpty()) {
+            throw new GatherlyException('This event no longer exists.');
+        }
+        return getEvent(eventId); // fresh numbers, read after the lock is held
+    }
+
+    private static void assertOpen(Gatherly_Event__c e) {
+        if (e.Status__c != 'Published' || e.Start__c <= System.now()) {
+            throw new GatherlyException('This event is not open for registration.');
+        }
+    }
+
+    private static void assertSeatCount(Integer n) {
+        if (n == null || n < 1 || n > MAX_SEATS) {
+            throw new GatherlyException('You can choose between 1 and ' + MAX_SEATS + ' seats.');
+        }
+    }
+
+    // ---------------------------------------------------------------- guest validation
+
+    private static final Pattern EMAIL = Pattern.compile('^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$');
+    private static final Pattern PHONE = Pattern.compile('^\\+?[0-9 ()\\-]{7,20}$');
+
+    public static Guest clean(Guest g) {
+        if (g == null) {
+            throw new GatherlyException('Please fill in your details.');
+        }
+        g.firstName = String.isBlank(g.firstName) ? null : g.firstName.trim().left(40);
+        g.lastName = String.isBlank(g.lastName) ? null : g.lastName.trim().left(80);
+        g.email = String.isBlank(g.email) ? null : g.email.trim().toLowerCase();
+        g.phone = String.isBlank(g.phone) ? null : g.phone.trim();
+        g.company = String.isBlank(g.company) ? null : g.company.trim().left(120);
+        if (g.firstName == null || g.lastName == null) {
+            throw new GatherlyException('Please enter your first and last name.');
+        }
+        if (g.email == null || !EMAIL.matcher(g.email).matches()) {
+            throw new GatherlyException('Please enter a valid email address.');
+        }
+        if (g.phone != null && !PHONE.matcher(g.phone).matches()) {
+            throw new GatherlyException('Please enter a valid phone number.');
+        }
+        return g;
+    }
+
+    private static Registration__c newRegistration(Id eventId, Guest g, String status, Integer seats) {
+        return new Registration__c(
+            Event__c = eventId,
+            Status__c = status,
+            Seats__c = seats,
+            Guest_First_Name__c = g.firstName,
+            Guest_Last_Name__c = g.lastName,
+            Guest_Email__c = g.email,
+            Guest_Phone__c = g.phone,
+            Guest_Company__c = g.company
+        );
+    }
+
+    private static Guest guestOf(Registration__c r) {
+        Guest g = new Guest();
+        g.firstName = r.Guest_First_Name__c;
+        g.lastName = r.Guest_Last_Name__c;
+        g.email = r.Guest_Email__c;
+        g.phone = r.Guest_Phone__c;
+        g.company = r.Guest_Company__c;
+        return g;
+    }
+
+    // ---------------------------------------------------------------- availability
+
+    /** What the guest can do for a given number of seats: BOOK, REQUEST or INTEREST. */
+    public static String optionFor(Gatherly_Event__c e, Integer seats) {
+        if (e.Public_Seats_Left__c >= seats) {
+            return 'BOOK';
+        }
+        if (e.Special_Requests__c && e.VIP_Seats_Left__c >= seats) {
+            return 'REQUEST';
+        }
+        return 'INTEREST';
+    }
+
+    // ---------------------------------------------------------------- 1. confirmed booking
+
+    public static Result bookSeats(Id eventId, Guest guest, List<String> seatLabels) {
+        Guest g = clean(guest);
+        Set<String> wanted = new Set<String>(seatLabels == null ? new List<String>() : seatLabels);
+        assertSeatCount(wanted.size());
+        if (seatLabels.size() != wanted.size()) {
+            throw new GatherlyException('The same seat was selected twice.');
+        }
+
+        Savepoint sp = Database.setSavepoint();
+        try {
+            Gatherly_Event__c e = lockEvent(eventId);
+            assertOpen(e);
+
+            Set<String> layout = new Set<String>(allSeats(e));
+            Set<String> vip = new Set<String>(vipSeats(e));
+            Set<String> taken = takenSeats(eventId);
+            List<String> unavailable = new List<String>();
+            for (String s : wanted) {
+                if (!layout.contains(s)) {
+                    throw new GatherlyException('Seat ' + s + ' does not exist at this venue.');
+                }
+                if (vip.contains(s)) {
+                    throw new GatherlyException('Seat ' + s + ' is reserved for VIP guests.');
+                }
+                if (taken.contains(s)) {
+                    unavailable.add(s);
+                }
+            }
+            if (!unavailable.isEmpty()) {
+                unavailable.sort();
+                throw new GatherlyException(
+                    'Sorry, seat ' + String.join(unavailable, ', ') + ' was just taken. Please pick another seat.'
+                );
+            }
+
+            List<String> sorted = new List<String>(wanted);
+            sorted.sort();
+            Registration__c reg = newRegistration(eventId, g, CONFIRMED, sorted.size());
+            reg.Seat_Labels__c = String.join(sorted, ', ');
+            reg.Contact__c = findOrCreateContact(g, e.OwnerId);
+            insert as system reg;
+            insertSeats(reg.Id, eventId, sorted, false);
+            return resultOf(reg.Id, sorted);
+        } catch (Exception ex) {
+            Database.rollback(sp);
+            throw asGatherly(ex);
+        }
+    }
+
+    // ---------------------------------------------------------------- 2. VIP special request
+
+    public static Result requestVip(Id eventId, Guest guest, Integer seats, String note) {
+        Guest g = clean(guest);
+        assertSeatCount(seats);
+        Gatherly_Event__c e = getEvent(eventId);
+        assertOpen(e);
+        if (optionFor(e, seats) != 'REQUEST') {
+            throw new GatherlyException(
+                e.Public_Seats_Left__c >= seats
+                    ? 'Seats are still available - you can book them directly.'
+                    : 'There are not enough VIP seats left for this request.'
+            );
+        }
+        Integer open = [
+            SELECT COUNT()
+            FROM Registration__c
+            WHERE Event__c = :eventId AND Guest_Email__c = :g.email AND Status__c = :REQUESTED WITH SYSTEM_MODE
+        ];
+        if (open > 0) {
+            throw new GatherlyException('You already have a pending request for this event.');
+        }
+        Registration__c reg = newRegistration(eventId, g, REQUESTED, seats);
+        reg.Request_Note__c = String.isBlank(note) ? null : note.trim().left(255);
+        reg.Contact__c = existingContactId(g.email);
+        insert as system reg;
+        return resultOf(reg.Id, new List<String>());
+    }
+
+    // ---------------------------------------------------------------- 3. interested list
+
+    public static Result joinInterested(Id eventId, Guest guest, Integer seats) {
+        Guest g = clean(guest);
+        assertSeatCount(seats);
+        Gatherly_Event__c e = getEvent(eventId);
+        assertOpen(e);
+        if (optionFor(e, seats) != 'INTEREST') {
+            throw new GatherlyException('Seats are still available for this event.');
+        }
+        Registration__c reg = newRegistration(eventId, g, INTERESTED, seats);
+        linkAsProspect(reg, g, e);
+        insert as system reg;
+        return resultOf(reg.Id, new List<String>());
+    }
+
+    // ---------------------------------------------------------------- approver decisions
+
+    public static Result approve(Id registrationId) {
+        Savepoint sp = Database.setSavepoint();
+        try {
+            Registration__c reg = pendingRequest(registrationId);
+            Gatherly_Event__c e = lockEvent(reg.Event__c);
+            Set<String> taken = takenSeats(e.Id);
+            List<String> free = new List<String>();
+            for (String s : vipSeats(e)) {
+                if (!taken.contains(s) && free.size() < reg.Seats__c) {
+                    free.add(s);
+                }
+            }
+            if (free.size() < reg.Seats__c) {
+                throw new GatherlyException(
+                    'Only ' + e.VIP_Seats_Left__c + ' VIP seat(s) left - this request needs ' + reg.Seats__c + '.'
+                );
+            }
+            reg.Contact__c = findOrCreateContact(guestOf(reg), e.OwnerId);
+            reg.Status__c = APPROVED;
+            reg.Seat_Labels__c = String.join(free, ', ');
+            reg.Decided_By__c = UserInfo.getUserId();
+            reg.Decided_On__c = System.now();
+            update as system reg;
+            insertSeats(reg.Id, e.Id, free, true);
+            return resultOf(reg.Id, free);
+        } catch (Exception ex) {
+            Database.rollback(sp);
+            throw asGatherly(ex);
+        }
+    }
+
+    public static Result reject(Id registrationId) {
+        Registration__c reg = pendingRequest(registrationId);
+        Gatherly_Event__c e = getEvent(reg.Event__c);
+        reg.Status__c = REJECTED;
+        reg.Decided_By__c = UserInfo.getUserId();
+        reg.Decided_On__c = System.now();
+        linkAsProspect(reg, guestOf(reg), e);
+        update as system reg;
+        return resultOf(reg.Id, new List<String>());
+    }
+
+    private static Registration__c pendingRequest(Id registrationId) {
+        List<Registration__c> regs = [
+            SELECT Id, Event__c, Status__c, Seats__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c,
+                Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c
+            FROM Registration__c
+            WHERE Id = :registrationId
+            WITH SYSTEM_MODE FOR UPDATE
+        ];
+        if (regs.isEmpty() || regs[0].Status__c != REQUESTED) {
+            throw new GatherlyException('This request has already been decided.');
+        }
+        return regs[0];
+    }
+
+    // ---------------------------------------------------------------- seats
+
+    private static void insertSeats(Id regId, Id eventId, List<String> labels, Boolean isVip) {
+        List<Booked_Seat__c> rows = new List<Booked_Seat__c>();
+        for (String s : labels) {
+            rows.add(
+                new Booked_Seat__c(
+                    Registration__c = regId,
+                    Seat_Label__c = s,
+                    Is_VIP__c = isVip,
+                    Seat_Key__c = String.valueOf(eventId) + '-' + s
+                )
+            );
+        }
+        insert as system rows; // unique Seat_Key__c: a duplicate seat throws DUPLICATE_VALUE and rolls everything back
+    }
+
+    // ---------------------------------------------------------------- people (no duplicates)
+
+    public static Id existingContactId(String email) {
+        List<Contact> cs = [SELECT Id FROM Contact WHERE Email = :email WITH SYSTEM_MODE ORDER BY CreatedDate LIMIT 1];
+        return cs.isEmpty() ? null : cs[0].Id;
+    }
+
+    /** Paying guest: reuse the Contact, else convert their Lead, else create Account + Contact. */
+    public static Id findOrCreateContact(Guest g, Id ownerId) {
+        Id contactId = existingContactId(g.email);
+        if (contactId != null) {
+            return contactId;
+        }
+        Account acc = findOrCreateAccount(g, ownerId);
+        List<Lead> leads = [
+            SELECT Id
+            FROM Lead
+            WHERE Email = :g.email AND IsConverted = FALSE
+            WITH SYSTEM_MODE ORDER BY CreatedDate
+            LIMIT 1
+        ];
+        if (!leads.isEmpty()) {
+            Id converted = convertLead(leads[0].Id, acc.Id, ownerId);
+            if (converted != null) {
+                return converted;
+            }
+        }
+        Contact c = new Contact(
+            FirstName = g.firstName,
+            LastName = g.lastName,
+            Email = g.email,
+            Phone = g.phone,
+            AccountId = acc.Id,
+            LeadSource = 'Web',
+            OwnerId = ownerId
+        );
+        insert as system c;
+        return c.Id;
+    }
+
+    private static Account findOrCreateAccount(Guest g, Id ownerId) {
+        String name = g.company != null ? g.company : (g.firstName + ' ' + g.lastName);
+        List<Account> accs = [SELECT Id FROM Account WHERE Name = :name WITH SYSTEM_MODE ORDER BY CreatedDate LIMIT 1];
+        if (!accs.isEmpty()) {
+            return accs[0];
+        }
+        Account a = new Account(Name = name, OwnerId = ownerId);
+        insert as system a;
+        return a;
+    }
+
+    private static Id convertLead(Id leadId, Id accountId, Id ownerId) {
+        try {
+            LeadStatus convertedStatus = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = TRUE WITH SYSTEM_MODE LIMIT 1];
+            Database.LeadConvert lc = new Database.LeadConvert();
+            lc.setLeadId(leadId);
+            lc.setAccountId(accountId);
+            lc.setConvertedStatus(convertedStatus.MasterLabel);
+            lc.setDoNotCreateOpportunity(true);
+            lc.setOwnerId(ownerId);
+            Database.LeadConvertResult res = Database.convertLead(lc, true, AccessLevel.SYSTEM_MODE);
+            return res.isSuccess() ? res.getContactId() : null;
+        } catch (Exception ex) {
+            System.debug(LoggingLevel.WARN, 'Lead conversion skipped: ' + ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * Not a paying guest (interested / rejected): link an existing Contact if they already are one,
+     * otherwise reuse or create a Lead tagged with the event type.
+     */
+    private static void linkAsProspect(Registration__c reg, Guest g, Gatherly_Event__c e) {
+        Id contactId = existingContactId(g.email);
+        if (contactId != null) {
+            reg.Contact__c = contactId;
+            return;
+        }
+        List<Lead> leads = [
+            SELECT Id
+            FROM Lead
+            WHERE Email = :g.email AND IsConverted = FALSE
+            WITH SYSTEM_MODE ORDER BY CreatedDate
+            LIMIT 1
+        ];
+        Lead l;
+        if (!leads.isEmpty()) {
+            l = new Lead(Id = leads[0].Id, Interest_Type__c = e.Type_Name__c);
+            if (g.phone != null) {
+                l.Phone = g.phone;
+            }
+            update as system l;
+        } else {
+            l = new Lead(
+                FirstName = g.firstName,
+                LastName = g.lastName,
+                Email = g.email,
+                Phone = g.phone,
+                Company = g.company != null ? g.company : 'Individual',
+                LeadSource = 'Web',
+                Interest_Type__c = e.Type_Name__c,
+                OwnerId = e.OwnerId
+            );
+            insert as system l;
+        }
+        reg.Lead__c = l.Id;
+    }
+
+    // ---------------------------------------------------------------- helpers
+
+    private static Result resultOf(Id regId, List<String> seats) {
+        Registration__c r = [SELECT Name, Status__c FROM Registration__c WHERE Id = :regId WITH SYSTEM_MODE];
+        Result res = new Result();
+        res.reference = r.Name;
+        res.status = r.Status__c;
+        res.seats = seats;
+        res.registrationId = regId;
+        return res;
+    }
+
+    private static GatherlyException asGatherly(Exception ex) {
+        if (ex instanceof GatherlyException) {
+            return (GatherlyException) ex;
+        }
+        if (ex instanceof DmlException && ((DmlException) ex).getDmlType(0) == StatusCode.DUPLICATE_VALUE) {
+            return new GatherlyException('Sorry, one of those seats was just taken. Please pick another seat.');
+        }
+        if (ex instanceof QueryException && ex.getMessage().contains('Record Currently Unavailable')) {
+            return new GatherlyException('Lots of people are booking right now. Please try again in a moment.');
+        }
+        return new GatherlyException(ex.getMessage());
+    }
+}

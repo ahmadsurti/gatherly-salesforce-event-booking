@@ -1,0 +1,112 @@
+/**
+ * Rules for Gatherly events and venues that a validation rule cannot express:
+ *  - two events cannot overlap at the same venue
+ *  - once people have registered, the venue and VIP setup are frozen (seat numbers must stay valid)
+ *  - a venue's seat layout is frozen once any of its events has registrations
+ *  - publishing an event invites interested leads of the same event type
+ */
+public with sharing class GatherlyEventTriggerHandler {
+    /** Tests and data loads switch this off; real users must upload a picture before publishing. */
+    @TestVisible
+    public static Boolean requireImage = !Test.isRunningTest();
+
+    private static void checkImages(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+        if (!requireImage) {
+            return;
+        }
+        List<Gatherly_Event__c> publishing = new List<Gatherly_Event__c>();
+        for (Gatherly_Event__c e : events) {
+            Gatherly_Event__c old = oldMap == null ? null : oldMap.get(e.Id);
+            if (e.Status__c == 'Published' && (old == null || old.Status__c != 'Published')) {
+                publishing.add(e);
+            }
+        }
+        if (publishing.isEmpty()) {
+            return;
+        }
+        for (Gatherly_Event__c e : publishing) {
+            if (String.isBlank(e.Image_URL__c)) {
+                e.addError(
+                    'Every event needs a picture before it goes live. Save it as a Draft, upload a poster (1200 x 1500 px, portrait) under Files, plus an optional 1920 x 1080 banner, then publish.'
+                );
+            }
+        }
+    }
+
+    public static void beforeSave(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+        GatherlyTypeHandler.syncEvents(events);
+        checkImages(events, oldMap);
+        Set<Id> venueIds = new Set<Id>();
+        Datetime minStart, maxEnd;
+        for (Gatherly_Event__c e : events) {
+            Gatherly_Event__c old = oldMap == null ? null : oldMap.get(e.Id);
+            if (old != null && old.Total_Demand__c > 0) {
+                if (
+                    e.Venue__c != old.Venue__c ||
+                    e.Special_Requests__c != old.Special_Requests__c ||
+                    e.Reserved_VIP_Seats__c != old.Reserved_VIP_Seats__c
+                ) {
+                    e.addError(
+                        'People have already registered for this event, so the venue and VIP seat setup can no longer change.'
+                    );
+                }
+            }
+            if (e.Venue__c != null && e.Start__c != null && e.End__c != null) {
+                venueIds.add(e.Venue__c);
+                minStart = minStart == null || e.Start__c < minStart ? e.Start__c : minStart;
+                maxEnd = maxEnd == null || e.End__c > maxEnd ? e.End__c : maxEnd;
+            }
+        }
+        if (venueIds.isEmpty()) {
+            return;
+        }
+        List<Gatherly_Event__c> others = [
+            SELECT Id, Name, Venue__c, Start__c, End__c
+            FROM Gatherly_Event__c
+            WHERE Venue__c IN :venueIds AND Start__c < :maxEnd AND End__c > :minStart WITH SYSTEM_MODE
+        ];
+        for (Gatherly_Event__c e : events) {
+            for (Gatherly_Event__c o : others) {
+                if (o.Id != e.Id && o.Venue__c == e.Venue__c && o.Start__c < e.End__c && o.End__c > e.Start__c) {
+                    e.addError('This venue is already booked for "' + o.Name + '" at that time.');
+                    break;
+                }
+            }
+        }
+    }
+
+    public static void afterSave(List<Gatherly_Event__c> events, Map<Id, Gatherly_Event__c> oldMap) {
+        Set<Id> published = new Set<Id>();
+        for (Gatherly_Event__c e : events) {
+            Boolean wasPublished = oldMap != null && oldMap.get(e.Id).Status__c == 'Published';
+            if (e.Status__c == 'Published' && !wasPublished && e.Start__c > System.now()) {
+                published.add(e.Id);
+            }
+        }
+        if (!published.isEmpty()) {
+            System.enqueueJob(new GatherlyInviteJob(published));
+        }
+    }
+
+    public static void beforeVenueUpdate(List<Venue__c> venues, Map<Id, Venue__c> oldMap) {
+        Set<Id> changed = new Set<Id>();
+        for (Venue__c v : venues) {
+            Venue__c old = oldMap.get(v.Id);
+            if (v.Rows__c != old.Rows__c || v.Seats_Per_Row__c != old.Seats_Per_Row__c) {
+                changed.add(v.Id);
+            }
+        }
+        if (changed.isEmpty()) {
+            return;
+        }
+        Set<Id> locked = new Set<Id>();
+        for (Gatherly_Event__c e : [SELECT Venue__c FROM Gatherly_Event__c WHERE Venue__c IN :changed AND Total_Demand__c > 0 WITH SYSTEM_MODE]) {
+            locked.add(e.Venue__c);
+        }
+        for (Venue__c v : venues) {
+            if (locked.contains(v.Id)) {
+                v.addError('This venue has events with registrations, so its seat layout can no longer change.');
+            }
+        }
+    }
+}

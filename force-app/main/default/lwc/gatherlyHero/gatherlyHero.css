@@ -1,0 +1,316 @@
+:host {
+    display: block;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+}
+
+.root *,
+.root *::before,
+.root *::after {
+    box-sizing: border-box;
+}
+
+.root {
+    font-family: 'Inter Tight', system-ui, sans-serif;
+}
+
+
+  /* ═════════ CARD — still image, everything scales with the wrapper's width (cqw) ═════════ */
+  .wrap{ container-type:inline-size; width:min(100%, 1280px); }
+
+  .card{
+    --fs-base:66cqw;                      /* number size                       */
+    --nl:-2cqw;                           /* number: left edge                 */
+    --nt:4.4cqw;                          /* number: top edge                  */
+    position:relative;
+    width:100%;
+    aspect-ratio:2 / 1;
+    overflow:hidden;
+    isolation:isolate;
+    color:#fff;
+    background:#07130a;
+    /* curved on every edge, with depth: a soft lift outside and shaded corners inside */
+    border-radius:28px;
+    box-shadow:
+      0 30px 60px -28px rgba(15,59,39,.55),
+      0 10px 24px -12px rgba(15,59,39,.35),
+      inset 0 0 0 1px rgba(255,255,255,.07),
+      inset 0 0 70px rgba(0,0,0,.38);
+  }
+  .card::after{                                    /* darker, rounder corners (sits above everything) */
+    content:""; position:absolute; inset:0; z-index:9; pointer-events:none; border-radius:inherit;
+    background:
+      radial-gradient(circle at 0 0,     rgba(0,0,0,.32), transparent 16cqw),
+      radial-gradient(circle at 100% 0,  rgba(0,0,0,.32), transparent 16cqw),
+      radial-gradient(circle at 0 100%,  rgba(0,0,0,.32), transparent 16cqw),
+      radial-gradient(circle at 100% 100%, rgba(0,0,0,.32), transparent 16cqw);
+  }
+
+  /* ═════════ SCENE (background + number) — this is what the glass refracts ═════════ */
+  .scene{ position:absolute; inset:0; z-index:1; filter:url(#flute); }
+  .no-flute .scene{ filter:none; }
+
+  .bg{ position:absolute; inset:0; transform:scale(1.08); }
+  .blob{
+    position:absolute;
+    width:var(--w); height:var(--h);
+    left:calc(var(--x) - var(--w) / 2);
+    top: calc(var(--y) - var(--h) / 2);
+    border-radius:50%;
+    background:radial-gradient(closest-side,
+      rgba(var(--rgb), 1)   0%,
+      rgba(var(--rgb), .78) 22%,
+      rgba(var(--rgb), .42) 52%,
+      rgba(var(--rgb), .14) 78%,
+      rgba(var(--rgb), 0)   100%);
+  }
+  .b1{ --rgb:216,238,18;  --x:3cqw;  --y:1cqw;   --w:52cqw; --h:44cqw; }
+  .b2{ --rgb:146,213,42;  --x:10cqw; --y:28cqw;  --w:44cqw; --h:38cqw; }
+  .b3{ --rgb:71,166,58;   --x:18cqw; --y:57cqw;  --w:50cqw; --h:32cqw; }
+  .b4{ --rgb:20,96,58;    --x:44cqw; --y:4.5cqw; --w:46cqw; --h:36cqw; }
+  .b5{ --rgb:43,154,140;  --x:70cqw; --y:8cqw;   --w:44cqw; --h:36cqw; }
+  .b6{ --rgb:63,130,189;  --x:90cqw; --y:19cqw;  --w:52cqw; --h:44cqw; }
+  .b7{ --rgb:107,111,160; --x:80cqw; --y:55cqw;  --w:60cqw; --h:44cqw; }
+  .b8{ --rgb:212,192,178; --x:63cqw; --y:28cqw;  --w:28cqw; --h:23cqw; }
+  .b9{ --rgb:141,146,184; --x:63cqw; --y:46cqw;  --w:32cqw; --h:25cqw; }
+
+  /* ═════════ GIANT NUMBER ═════════ */
+  .num{ position:absolute; inset:0; }
+  .layer{
+    position:absolute;
+    left:calc(var(--nl) + var(--sh, 0) * 1em);     /* short numbers get nudged toward the centre */
+    top:var(--nt);
+    display:flex;
+    padding-right:.3em;
+    font-family:"Sora", system-ui, sans-serif;
+    font-size:calc(var(--fs-base) * var(--ds, 1));
+    font-weight:800;
+    line-height:1;
+    letter-spacing:-0.17em;                         /* digits overlap */
+    white-space:nowrap;
+    pointer-events:none;
+    user-select:none;
+  }
+  .layer .d{ display:block; flex:none; overflow:visible; }
+
+  .l-far{                                           /* wide airy halo */
+    color:transparent; z-index:1;
+    text-shadow:
+      0 0 .033em rgba(165,242,55,.85),
+      0 0 .076em rgba(115,215,45,.75),
+      0 0 .136em rgba(80,190,55,.45);
+  }
+  .l-near{                                          /* tight lime bloom */
+    color:transparent; z-index:2;
+    text-shadow:
+      0 0 .0076em rgba(214,255,95,.95),
+      0 0 .0197em rgba(190,245,60,.9),
+      0 0 .036em  rgba(160,230,50,.6);
+  }
+  .l-fill{ z-index:4; }                             /* crisp near-black body */
+  .l-fill .d{ color:#020a05; }
+  .l-inner{                                         /* light bleeding into the digits */
+    z-index:6;
+    filter:url(#innerGlow);
+    opacity:.85;
+  }
+  .l-inner .d{ color:#000; }
+
+  /* ═════════ FLUTED GLASS — soft-edged ribs laid over the number (built by JS) ═════════ */
+  .ribs{
+    position:absolute; z-index:2; pointer-events:none;
+    top:0; bottom:0; left:-4%; width:108%;     /* same footprint as the refraction filter */
+    display:flex;
+  }
+  .ribs i{
+    flex:1 1 0; position:relative;
+    background:
+      linear-gradient(90deg,
+        rgba(255,255,255,.18) 0%, rgba(255,255,255,.05) 14%, rgba(255,255,255,0) 30%,
+        rgba(255,255,255,0) 66%, rgba(0,0,0,.14) 88%, rgba(0,0,0,.30) 100%),
+      linear-gradient(rgba(var(--c), var(--a)), rgba(var(--c), var(--a)));
+    box-shadow:inset 1px 0 0 rgba(255,255,255,.10);
+  }
+
+  /* ═════════ DEPTH ═════════ */
+  .frost{                                            /* blurs the number behind the headline */
+    position:absolute; z-index:3;
+    left:0; bottom:0; width:60cqw; height:36cqw;
+    backdrop-filter:blur(1.6cqw) saturate(1.15);
+    -webkit-backdrop-filter:blur(1.6cqw) saturate(1.15);
+    background:radial-gradient(ellipse 90% 90% at 0% 100%, rgba(2,12,6,.6), rgba(2,12,6,0) 85%);
+    -webkit-mask-image:radial-gradient(ellipse 92% 92% at 0% 100%, #000 38%, transparent 100%);
+            mask-image:radial-gradient(ellipse 92% 92% at 0% 100%, #000 38%, transparent 100%);
+    pointer-events:none;
+  }
+  .vignette{
+    position:absolute; inset:0; z-index:4; pointer-events:none;
+    background:radial-gradient(ellipse 80% 80% at 50% 46%, rgba(0,0,0,0) 58%, rgba(0,0,0,.34) 100%);
+  }
+  .grain{
+    position:absolute; inset:0; z-index:4; pointer-events:none;
+    opacity:.06; mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  }
+
+  /* ═════════ GLASS PILLS — what Gatherly does ═════════ */
+  .pill{
+    position:absolute; z-index:5;
+    left:var(--x); top:var(--y);
+    translate:-50% -50%;
+    display:flex; align-items:center; gap:.75cqw;
+    padding:.8cqw 1.9cqw .8cqw 1.45cqw;
+    font-family:"Inter Tight", system-ui, sans-serif;
+    font-weight:500; font-size:max(11px, 1.3cqw); line-height:1; letter-spacing:.005em;
+    white-space:nowrap; color:#fff; outline:none;
+    background:
+      linear-gradient(180deg, rgba(255,255,255,.15), rgba(255,255,255,.03)),
+      rgba(4,14,8,.46);
+    border:1px solid rgba(255,255,255,.26);
+    border-radius:999px;
+    backdrop-filter:blur(.9cqw) saturate(1.5);
+    -webkit-backdrop-filter:blur(.9cqw) saturate(1.5);
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.28),
+      inset 0 -1px 0 rgba(0,0,0,.25),
+      0 .8cqw 2.6cqw rgba(0,0,0,.38);
+  }
+  .pill .txt{ outline:none; }
+  /* the green dot is the drag handle (hit area is bigger than the dot itself) */
+  .pill .dot{
+    position:relative; flex:none; display:block;
+    width:max(6px,.55cqw); height:max(6px,.55cqw); border-radius:50%;
+    background:#c4f43e; box-shadow:0 0 .9cqw rgba(190,245,60,.9);
+    cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none;
+  }
+  .pill .dot::after{ content:""; position:absolute; inset:-11px; border-radius:50%; }
+  .pill{ transform:translate(calc(var(--dx,0) * 1cqw), calc(var(--dy,0) * 1cqw)); }
+  .pill.dragging{ z-index:8; }
+  .pill.dragging .dot{ cursor:grabbing; }
+  .pill.oob{ opacity:.55; }                                   /* "let go and I'll snap back" */
+  .pill.settling{ transition:transform .65s cubic-bezier(.34,1.56,.64,1), opacity .25s; }
+  @media (prefers-reduced-motion: reduce){ .pill.settling{ transition:none; } }
+
+  /* the G in the headline is the logo — and a secret switch for the glass */
+  .gmark{
+    display:inline-block; vertical-align:baseline; padding:0; margin:0 .035em 0 0;
+    background:none; border:0; color:#fff; cursor:pointer; font:inherit; line-height:0;
+    -webkit-tap-highlight-color:transparent; border-radius:.12em;
+  }
+  .gmark svg{ display:block; width:.69em; height:.76em; fill:currentColor; margin-bottom:-.02em; }
+  .gmark:focus-visible{ outline:2px solid #c4f43e; outline-offset:.08em; }
+
+  /* ═════════ G INTRO — the loader's pen stroke plays three times on load (draw → erase, draw → erase, then draw → stay) ═════════ */
+  .pen{ fill:none; stroke:#fff; stroke-dasharray:100 200; stroke-dashoffset:100; }
+  .g-track{ opacity:0; }
+  .gmark.intro .g-track{ opacity:.14; }
+  .g-go .pen.stem{ animation:gStem 2.4s linear 2, gStemEnd 2.4s linear 4.8s 1 forwards; }
+  .g-go .pen.wing{ animation:gWing 2.4s linear 2, gWingEnd 2.4s linear 4.8s 1 forwards; }
+  @keyframes gStem{
+    0%  { stroke-dashoffset:100; animation-timing-function:cubic-bezier(.55,0,.35,1); }
+    42% { stroke-dashoffset:0; }
+    56% { stroke-dashoffset:0; animation-timing-function:cubic-bezier(.55,0,.35,1); }
+    94%,100%{ stroke-dashoffset:-100; }
+  }
+  @keyframes gStemEnd{
+    0%  { stroke-dashoffset:100; animation-timing-function:cubic-bezier(.55,0,.35,1); }
+    42%,100%{ stroke-dashoffset:0; }
+  }
+  @keyframes gWing{
+    0%,37%{ stroke-dashoffset:100; animation-timing-function:cubic-bezier(.2,.7,.3,1); }
+    52% { stroke-dashoffset:0; }
+    85% { stroke-dashoffset:0; animation-timing-function:cubic-bezier(.6,0,.8,.4); }
+    97%,100%{ stroke-dashoffset:100; }
+  }
+  @keyframes gWingEnd{
+    0%,37%{ stroke-dashoffset:100; animation-timing-function:cubic-bezier(.2,.7,.3,1); }
+    52%,100%{ stroke-dashoffset:0; }
+  }
+  .plain .scene{ filter:none; }
+  .plain .ribs{ display:none; }
+  .p1{ --x:50.5%; --y:12.6%; }
+  .p2{ --x:19.3%; --y:31.2%; }
+  .p3{ --x:66%; --y:40%; }
+  .p4{ --x:79.2%; --y:69.6%; }
+  .p5{ --x:49%; --y:93.6%; }
+  .p6{ --x:79%; --y:94.3%; }
+
+  /* ═════════ HEADLINE — bottom-left ═════════ */
+  .headline{
+    position:absolute; z-index:6; outline:none;
+    left:4.4cqw; bottom:4.4cqw;
+    width:max-content;
+    font-family:"Inter Tight", system-ui, sans-serif; font-weight:600;
+    font-size:max(22px, 4.4cqw); line-height:1.06; letter-spacing:-.022em;
+    white-space:nowrap;
+    color:#fff;
+    filter:drop-shadow(0 .2cqw 1.4cqw rgba(0,0,0,.4));
+  }
+  .ln{ display:block; }
+
+  /* ═════════ TABLET: 4 pills ═════════ */
+  @container (max-width: 899px){
+    .p2, .p4{ display:none; }
+  }
+
+  /* ═════════ PHONES: taller card, number lower, only 3 pills, fewer (wider) ribs ═════════ */
+  @container (max-width: 639px){
+    .card{ border-radius:22px; aspect-ratio:4 / 5.1; --fs-base:74cqw; --nt:20cqw; }
+    .headline{ left:5.5cqw; bottom:5.5cqw; font-size:max(20px, 6.5cqw); }
+    .frost{ width:100cqw; height:52cqw; }
+    .pill{ font-size:max(10.5px, 2.9cqw); padding:2cqw 4.2cqw 2cqw 3.4cqw; gap:1.8cqw; }
+    .pill::before{ width:max(6px,1.4cqw); height:max(6px,1.4cqw); }
+    .p3{ display:none; }                      /* p2 + p4 already hidden above */
+    .p1{ --x:31%; --y:6.5%; }
+    .p6{ --x:72%; --y:14%;  }
+    .p5{ --x:73%; --y:88%;  }
+  }
+  @container (max-width: 359px){
+    .pill{ font-size:9.5px; padding:6px 11px 6px 9px; gap:5px; }
+    .headline{ font-size:19px; }
+    .p5{ --x:75%; --y:89%; }
+  }
+
+/* ═════════ MID-TONE VERSION — halfway between the original dark card and the light one ═════════ */
+.card{
+  background:#2e5a40;
+  box-shadow:
+    0 28px 56px -28px rgba(15,59,39,.5),
+    0 10px 22px -12px rgba(15,59,39,.3),
+    inset 0 0 0 1px rgba(255,255,255,.14),
+    inset 0 0 60px rgba(0,0,0,.2);
+}
+.card::after{
+  background:
+    radial-gradient(circle at 0 0,     rgba(4,24,14,.22), transparent 15cqw),
+    radial-gradient(circle at 100% 0,  rgba(4,24,14,.22), transparent 15cqw),
+    radial-gradient(circle at 0 100%,  rgba(4,24,14,.22), transparent 15cqw),
+    radial-gradient(circle at 100% 100%, rgba(4,24,14,.22), transparent 15cqw);
+}
+.vignette{ background:radial-gradient(ellipse 80% 80% at 50% 46%, rgba(0,0,0,0) 60%, rgba(0,0,0,.2) 100%); }
+.frost{
+  background:radial-gradient(ellipse 90% 90% at 0% 100%, rgba(10,40,26,.5), rgba(10,40,26,0) 85%);
+}
+
+/* the number: a deep green body, lime glow around it */
+.l-fill .d{ color:#06201a; }
+.l-inner .d{ color:#020d08; }
+.l-inner{ opacity:.8; }
+
+/* glass pills: tinted green glass, light text */
+.pill{
+  color:#fff;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,.22), rgba(255,255,255,.05)),
+    rgba(10,45,28,.4);
+  border:1px solid rgba(255,255,255,.3);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.32),
+    inset 0 -1px 0 rgba(0,0,0,.18),
+    0 .8cqw 2.4cqw rgba(0,0,0,.28);
+}
+.pill .dot{ background:#c4f43e; box-shadow:0 0 .9cqw rgba(190,245,60,.9); }
+
+.headline{ color:#fff; filter:drop-shadow(0 .2cqw 1.3cqw rgba(0,0,0,.34)); }
+.gmark{ color:#fff; }
+.gmark:focus-visible{ outline-color:#c4f43e; }

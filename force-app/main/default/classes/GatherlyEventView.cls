@@ -1,0 +1,107 @@
+/** Plain data sent to the Gatherly components (site, seat map, inbox). */
+public without sharing class GatherlyEventView {
+    @AuraEnabled
+    public Id id;
+    @AuraEnabled
+    public String name;
+    @AuraEnabled
+    public String eventType;
+    @AuraEnabled
+    public String status;
+    @AuraEnabled
+    public Datetime startsAt;
+    @AuraEnabled
+    public Datetime endsAt;
+    @AuraEnabled
+    public String description;
+    @AuraEnabled
+    public String imageUrl;
+    @AuraEnabled
+    public List<String> imageUrls = new List<String>(); // every picture, newest first
+    @AuraEnabled
+    public String tagline;
+    @AuraEnabled
+    public String typeCatch; // "Build. Ship. Learn." from the Event Type record
+    @AuraEnabled
+    public String typeColor; // Green | Orange | Lime | Ice | Mint
+    @AuraEnabled
+    public Integer attendees;
+    @AuraEnabled
+    public List<GatherlyCardData.SpeakerView> speakers;
+    @AuraEnabled
+    public String venueName;
+    @AuraEnabled
+    public String city;
+    @AuraEnabled
+    public String address;
+    @AuraEnabled
+    public Integer capacity;
+    @AuraEnabled
+    public Integer publicSeatsLeft;
+    @AuraEnabled
+    public Integer vipSeatsLeft;
+    @AuraEnabled
+    public Integer reservedVipSeats;
+    @AuraEnabled
+    public Integer seatsFilled;
+    @AuraEnabled
+    public Boolean specialRequests;
+    @AuraEnabled
+    public Boolean isFull;
+    @AuraEnabled
+    public Integer maxSeats = GatherlyService.MAX_SEATS;
+    // seat map (detail only)
+    @AuraEnabled
+    public Integer rows;
+    @AuraEnabled
+    public Integer seatsPerRow;
+    @AuraEnabled
+    public List<String> takenSeats;
+    @AuraEnabled
+    public List<String> vipSeats;
+    @AuraEnabled
+    public Map<String, String> seatOwners; // internal pages only: seat -> "GTH-00012 · Jane Doe"
+
+    public GatherlyEventView(Gatherly_Event__c e) {
+        id = e.Id;
+        name = e.Name;
+        eventType = e.Type_Name__c;
+        status = e.Status__c;
+        startsAt = e.Start__c;
+        endsAt = e.End__c;
+        description = e.Description__c;
+        imageUrl = e.Image_URL__c;
+        if (String.isNotBlank(e.Image_URLs__c)) {
+            for (String u : e.Image_URLs__c.split('\n')) {
+                if (String.isNotBlank(u)) {
+                    imageUrls.add(u.trim());
+                }
+            }
+        } else if (String.isNotBlank(e.Image_URL__c)) {
+            imageUrls.add(e.Image_URL__c);
+        }
+        tagline = e.Tagline__c;
+        venueName = e.Venue__r.Name;
+        city = e.Venue__r.City__c;
+        address = e.Venue__r.Address__c;
+        capacity = toInt(e.Capacity__c);
+        publicSeatsLeft = Math.max(0, toInt(e.Public_Seats_Left__c));
+        vipSeatsLeft = Math.max(0, toInt(e.VIP_Seats_Left__c));
+        reservedVipSeats = e.Special_Requests__c ? toInt(e.Reserved_VIP_Seats__c) : 0;
+        seatsFilled = toInt(e.Seats_Booked__c) + toInt(e.VIP_Seats_Given__c);
+        specialRequests = e.Special_Requests__c;
+        isFull = publicSeatsLeft <= 0;
+    }
+
+    public GatherlyEventView withSeatMap(Gatherly_Event__c e) {
+        rows = toInt(e.Venue__r.Rows__c);
+        seatsPerRow = toInt(e.Venue__r.Seats_Per_Row__c);
+        takenSeats = new List<String>(GatherlyService.takenSeats(e.Id));
+        vipSeats = GatherlyService.vipSeats(e);
+        return this;
+    }
+
+    private static Integer toInt(Decimal d) {
+        return d == null ? 0 : d.intValue();
+    }
+}
