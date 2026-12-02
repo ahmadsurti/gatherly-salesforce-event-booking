@@ -1,1 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Tagline__c</fullName><label>Tagline</label><type>Text</type><length>100</length><required>false</required><inlineHelpText>One line under the event name on the card, for example: The next frontier of collaboration.</inlineHelpText></CustomField>

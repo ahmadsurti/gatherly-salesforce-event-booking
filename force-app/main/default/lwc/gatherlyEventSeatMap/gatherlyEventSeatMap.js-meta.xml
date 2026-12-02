@@ -12,7 +12,6 @@
             <objects>
                 <object>Venue__c</object>
                 <object>Product2</object>
-                <object>Gatherly_Event__c</object>
             </objects>
         </targetConfig>
     </targetConfigs>

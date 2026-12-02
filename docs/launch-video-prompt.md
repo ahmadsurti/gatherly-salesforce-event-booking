@@ -109,4 +109,4 @@ RULES: use only the attached screenshots, never invent features, prices, numbers
 
 ## After the video
 
-Save the exported MP4 to `docs/` or attach it to a GitHub Release, and link it from the top of the README next to the screenshots.
+Save the exported MP4 to `docs/` or attach it to a GitHub Release, and link it from the top of the README.

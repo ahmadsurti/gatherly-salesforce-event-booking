@@ -330,7 +330,6 @@
             </layoutItem>
         </relatedContentItems>
     </relatedContent>
-    <relatedLists><fields>NAME</fields><fields>Event__c</fields><fields>Status__c</fields><fields>Seats__c</fields><relatedList>Registration__c.Lead__c</relatedList></relatedLists>
     <relatedLists>
         <fields>TASK.SUBJECT</fields>
         <fields>ACTIVITY.TASK</fields>

@@ -1,1 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Public_Capacity__c</fullName><label>Public Seats</label><type>Number</type><formula>Capacity__c - BLANKVALUE(Reserved_VIP_Seats__c, 0)</formula><formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs><precision>18</precision><scale>0</scale></CustomField>
