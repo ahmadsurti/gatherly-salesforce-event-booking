@@ -1,4 +1,5 @@
 import { LightningElement } from 'lwc';
+import CAPTCHA_PAGE from '@salesforce/resourceUrl/GatherlyCaptcha';
 import getEvents from '@salesforce/apex/GatherlySiteController.getEvents';
 import getEvent from '@salesforce/apex/GatherlySiteController.getEvent';
 import requestVip from '@salesforce/apex/GatherlySiteController.requestVip';
@@ -9,6 +10,8 @@ import payInfo from '@salesforce/apex/GatherlySiteController.payInfo';
 import startVipCheckout from '@salesforce/apex/GatherlySiteController.startVipCheckout';
 import requestAgain from '@salesforce/apex/GatherlySiteController.requestAgain';
 import payTest from '@salesforce/apex/GatherlySiteController.payTest';
+import captchaSiteKey from '@salesforce/apex/GatherlySiteController.captchaSiteKey';
+import submitEnquiry from '@salesforce/apex/GatherlySiteController.submitEnquiry';
 
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
@@ -48,7 +51,7 @@ const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFraction
 const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong. Please try again.';
 
 export default class GatherlySite extends LightningElement {
-    view = 'list'; // list | detail | book | pay | paylink | done
+    view = 'list'; // list | detail | book | pay | paylink | contact | done
     loading = true;
     error;
     events = [];
@@ -70,6 +73,13 @@ export default class GatherlySite extends LightningElement {
     flash; // 'gone' | 'refund' | 'again' | undefined: special end screens
     secondsLeft = 0;
     timer;
+    enq = { firstName: '', lastName: '', email: '', phone: '', company: '', message: '', eventId: '', website: '' };
+    enqErrors = {};
+    enqSent = false;
+    enqError;
+    captchaToken = '';
+    captchaSrc;
+    captchaHeight = 84;
 
     connectedCallback() {
         const params = new URLSearchParams(window.location.search);
@@ -84,7 +94,16 @@ export default class GatherlySite extends LightningElement {
 
     disconnectedCallback() {
         clearInterval(this.timer);
+        window.removeEventListener('message', this.onCaptchaMessage);
     }
+
+    /** The captcha runs in its own frame (Google's script cannot run inside the site's sandbox) and reports back by message. */
+    onCaptchaMessage = (evt) => {
+        const d = evt.data;
+        if (!d || d.source !== 'gatherly-captcha' || evt.origin !== window.location.origin) return;
+        if (typeof d.token === 'string') this.captchaToken = d.token;
+        if (d.height) this.captchaHeight = d.height;
+    };
 
     // ------------------------------------------------------------ data
 
@@ -153,6 +172,21 @@ export default class GatherlySite extends LightningElement {
     }
     get isPay() {
         return this.view === 'pay';
+    }
+    get isContact() {
+        return this.view === 'contact';
+    }
+    get eventsNavClass() {
+        return `nav-link${this.view === 'contact' ? '' : ' nav-link--on'}`;
+    }
+    get contactNavClass() {
+        return `nav-link${this.view === 'contact' ? ' nav-link--on' : ''}`;
+    }
+    get eventsNavCurrent() {
+        return this.view === 'contact' ? null : 'page';
+    }
+    get contactNavCurrent() {
+        return this.view === 'contact' ? 'page' : null;
     }
     get isPayLink() {
         return this.view === 'paylink';
@@ -235,6 +269,29 @@ export default class GatherlySite extends LightningElement {
 
     handleOpen(evt) {
         this.openEvent(evt.currentTarget.dataset.id);
+    }
+
+    async openContact() {
+        clearInterval(this.timer);
+        this.flash = undefined;
+        this.link = undefined;
+        this.enqSent = false;
+        this.enqError = undefined;
+        this.captchaToken = '';
+        this.captchaHeight = 84;
+        this.view = 'contact';
+        window.addEventListener('message', this.onCaptchaMessage);
+        if (!this.captchaSrc) {
+            try {
+                this.captchaSrc = `${CAPTCHA_PAGE}?k=${encodeURIComponent(await captchaSiteKey())}`;
+            } catch (e) {
+                this.enqError = errorText(e);
+            }
+        }
+        if (!this.events.length) {
+            await this.loadEvents();
+        }
+        this.scrollTop();
     }
 
     goHome() {
@@ -520,6 +577,71 @@ export default class GatherlySite extends LightningElement {
                     // keep the original message
                 }
             }
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    // ------------------------------------------------------------ contact form (Web-to-Lead) + captcha
+
+    get eventOptions() {
+        return [{ value: '', label: 'Not sure yet', selected: !this.enq.eventId }].concat(
+            this.events.map((e) => ({ value: e.id, label: e.name, selected: e.id === this.enq.eventId }))
+        );
+    }
+    get enqEmailClass() {
+        return `input${this.enqErrors.email ? ' input--error' : ''}`;
+    }
+    get enqFirstClass() {
+        return `input${this.enqErrors.firstName ? ' input--error' : ''}`;
+    }
+    get enqLastClass() {
+        return `input${this.enqErrors.lastName ? ' input--error' : ''}`;
+    }
+
+    handleEnqInput(evt) {
+        const field = evt.target.name;
+        this.enq = { ...this.enq, [field]: evt.target.value };
+        if (this.enqErrors[field]) this.enqErrors = { ...this.enqErrors, [field]: undefined };
+    }
+
+    get captchaStyle() {
+        return `width:100%;max-width:340px;height:${this.captchaHeight}px;border:0;display:block;`;
+    }
+
+    resetCaptcha() {
+        this.captchaToken = '';
+        const frame = this.template.querySelector('.captcha');
+        if (frame && frame.contentWindow) frame.contentWindow.postMessage({ reset: true }, '*');
+    }
+
+    async submitEnq() {
+        this.enqError = undefined;
+        const g = this.enq;
+        const errors = {};
+        if (!g.firstName.trim()) errors.firstName = 'Enter your first name.';
+        if (!g.lastName.trim()) errors.lastName = 'Enter your last name.';
+        if (!EMAIL.test(g.email.trim())) errors.email = 'Enter a valid email, like name@company.com.';
+        this.enqErrors = errors;
+        if (Object.keys(errors).length) return;
+        if (!this.captchaToken) {
+            this.enqError = 'Please tick "I\'m not a robot" first.';
+            return;
+        }
+        this.submitting = true;
+        try {
+            await submitEnquiry({
+                guest: { firstName: g.firstName.trim(), lastName: g.lastName.trim(), email: g.email.trim(), phone: g.phone.trim(), company: g.company.trim() },
+                eventId: g.eventId || null,
+                message: g.message,
+                captchaToken: this.captchaToken,
+                website: g.website
+            });
+            this.enqSent = true;
+            this.scrollTop();
+        } catch (e) {
+            this.enqError = errorText(e);
+            this.resetCaptcha();
         } finally {
             this.submitting = false;
         }

@@ -128,6 +128,11 @@ public without sharing class GatherlyService {
     private static final Pattern PHONE = Pattern.compile('^\\+?[0-9 ()\\-]{7,20}$');
 
     public static Guest clean(Guest g) {
+        return clean(g, true);
+    }
+
+    /** firstNameRequired = false for email senders, whose display name may be a single word or missing. */
+    public static Guest clean(Guest g, Boolean firstNameRequired) {
         if (g == null) {
             throw new GatherlyException('Please fill in your details.');
         }
@@ -136,7 +141,7 @@ public without sharing class GatherlyService {
         g.email = String.isBlank(g.email) ? null : g.email.trim().toLowerCase();
         g.phone = String.isBlank(g.phone) ? null : g.phone.trim();
         g.company = String.isBlank(g.company) ? null : g.company.trim().left(120);
-        if (g.firstName == null || g.lastName == null) {
+        if ((firstNameRequired && g.firstName == null) || g.lastName == null) {
             throw new GatherlyException('Please enter your first and last name.');
         }
         if (g.email == null || !EMAIL.matcher(g.email).matches()) {
@@ -414,7 +419,7 @@ public without sharing class GatherlyService {
     }
 
     /** The open lead for this person and event; failing that, an open lead that is not tied to any event yet. */
-    private static Lead openLeadFor(String email, Id eventId) {
+    public static Lead openLeadFor(String email, Id eventId) {
         List<Lead> leads = [
             SELECT Id
             FROM Lead
@@ -430,7 +435,7 @@ public without sharing class GatherlyService {
      * Soft duplicate warnings: Salesforce duplicate rules still run and record the match (Duplicate Record Sets,
      * the "Potential Duplicates" panel), but a possible duplicate never stops a guest from booking.
      */
-    private static void saveAllowingDuplicates(SObject rec) {
+    public static void saveAllowingDuplicates(SObject rec) {
         Database.DMLOptions opts = new Database.DMLOptions();
         opts.duplicateRuleHeader.allowSave = true;
         Database.SaveResult res = rec.Id == null

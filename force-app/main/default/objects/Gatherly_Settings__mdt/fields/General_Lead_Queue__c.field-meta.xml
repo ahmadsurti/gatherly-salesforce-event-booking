@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>General_Lead_Queue__c</fullName><label>General Lead Queue</label><inlineHelpText>Queue API name that owns leads with no event (contact form without an event, incoming emails).</inlineHelpText><type>Text</type><length>80</length><required>false</required></CustomField>

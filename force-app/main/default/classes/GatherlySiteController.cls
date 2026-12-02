@@ -146,6 +146,22 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    // ---- contact form (Web-to-Lead) with a captcha
+
+    @AuraEnabled
+    public static String captchaSiteKey() {
+        return GatherlyCaptcha.siteKey();
+    }
+
+    @AuraEnabled
+    public static void submitEnquiry(GatherlyService.Guest guest, Id eventId, String message, String captchaToken, String website) {
+        try {
+            GatherlyEnquiry.submitForm(guest, eventId, message, captchaToken, website);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
     public static AuraHandledException toAura(Exception ex) {
         String msg = ex instanceof GatherlyService.GatherlyException
             ? ex.getMessage()

@@ -1259,3 +1259,16 @@ textarea.input {
     font-size: 15px;
     color: var(--ink-2);
 }
+
+/* === CONTACT FORM === */
+.captcha {
+    margin: 20px 0 4px;
+}
+.hp {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    opacity: 0;
+}
