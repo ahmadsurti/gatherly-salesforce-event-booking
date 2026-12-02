@@ -99,12 +99,12 @@ public with sharing class GatherlyDashboardController {
             types.put(ty.Name, t);
         }
         Datetime now = System.now();
-        for (Gatherly_Event__c e : [
+        for (Product2 e : [
             SELECT Id, Name, Type_Name__c, Status__c, Start__c, Venue__r.Name, Capacity__c, Seats_Booked__c,
                 VIP_Seats_Given__c, Pending_Request_Seats__c, Pending_Requests__c, Interested_Seats__c,
                 Total_Demand__c, Overflow_Demand__c
-            FROM Gatherly_Event__c
-            WHERE Start__c = LAST_N_DAYS:180 OR Start__c >= :now
+            FROM Product2
+            WHERE Is_Event__c = TRUE AND (Start__c = LAST_N_DAYS:180 OR Start__c >= :now)
             ORDER BY Start__c
             LIMIT 200
         ]) {
@@ -148,8 +148,8 @@ public with sharing class GatherlyDashboardController {
         }
         for (AggregateResult ar : [
             SELECT Event__r.Type_Name__c type, COUNT(Id) cnt
-            FROM Registration__c
-            WHERE Lead__c != NULL
+            FROM Opportunity
+            WHERE Lead__c != NULL AND StageName IN ('Interested', 'Rejected')
             GROUP BY Event__r.Type_Name__c
         ]) {
             TypeRow t = types.get((String) ar.get('type'));

@@ -49,6 +49,10 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Boolean isFull;
     @AuraEnabled
+    public Decimal ticketPrice;
+    @AuraEnabled
+    public Decimal vipPrice;
+    @AuraEnabled
     public Integer maxSeats = GatherlyService.MAX_SEATS;
     // seat map (detail only)
     @AuraEnabled
@@ -62,14 +66,14 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Map<String, String> seatOwners; // internal pages only: seat -> "GTH-00012 · Jane Doe"
 
-    public GatherlyEventView(Gatherly_Event__c e) {
+    public GatherlyEventView(Product2 e) {
         id = e.Id;
         name = e.Name;
         eventType = e.Type_Name__c;
         status = e.Status__c;
         startsAt = e.Start__c;
         endsAt = e.End__c;
-        description = e.Description__c;
+        description = e.Description;
         imageUrl = e.Image_URL__c;
         if (String.isNotBlank(e.Image_URLs__c)) {
             for (String u : e.Image_URLs__c.split('\n')) {
@@ -90,10 +94,12 @@ public without sharing class GatherlyEventView {
         reservedVipSeats = e.Special_Requests__c ? toInt(e.Reserved_VIP_Seats__c) : 0;
         seatsFilled = toInt(e.Seats_Booked__c) + toInt(e.VIP_Seats_Given__c);
         specialRequests = e.Special_Requests__c;
+        ticketPrice = GatherlyPricing.ticketPrice(e);
+        vipPrice = GatherlyPricing.vipPrice(e);
         isFull = publicSeatsLeft <= 0;
     }
 
-    public GatherlyEventView withSeatMap(Gatherly_Event__c e) {
+    public GatherlyEventView withSeatMap(Product2 e) {
         rows = toInt(e.Venue__r.Rows__c);
         seatsPerRow = toInt(e.Venue__r.Seats_Per_Row__c);
         takenSeats = new List<String>(GatherlyService.takenSeats(e.Id));

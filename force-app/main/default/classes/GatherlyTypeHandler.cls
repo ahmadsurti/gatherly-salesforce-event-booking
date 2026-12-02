@@ -44,10 +44,10 @@ public with sharing class GatherlyTypeHandler {
     }
 
     /** Called from the event trigger before save. */
-    public static void syncEvents(List<Gatherly_Event__c> events) {
+    public static void syncEvents(List<Product2> events) {
         Set<Id> typeIds = new Set<Id>();
         Set<String> names = new Set<String>();
-        for (Gatherly_Event__c e : events) {
+        for (Product2 e : events) {
             if (e.Type__c != null) {
                 typeIds.add(e.Type__c);
             } else if (String.isNotBlank(e.Type_Name__c)) {
@@ -68,7 +68,7 @@ public with sharing class GatherlyTypeHandler {
         List<Gatherly_Type__c> toMake = new List<Gatherly_Type__c>();
         Set<String> queued = new Set<String>();
         Integer total = [SELECT COUNT() FROM Gatherly_Type__c WITH SYSTEM_MODE];
-        for (Gatherly_Event__c e : events) {
+        for (Product2 e : events) {
             if (e.Type__c == null && String.isNotBlank(e.Type_Name__c) && !byName.containsKey(e.Type_Name__c.toLowerCase()) && queued.add(e.Type_Name__c.toLowerCase())) {
                 toMake.add(
                     new Gatherly_Type__c(
@@ -85,7 +85,7 @@ public with sharing class GatherlyTypeHandler {
                 byName.put(t.Name.toLowerCase(), t);
             }
         }
-        for (Gatherly_Event__c e : events) {
+        for (Product2 e : events) {
             if (e.Type__c != null && byId.containsKey(e.Type__c)) {
                 e.Type_Name__c = byId.get(e.Type__c).Name;
             } else if (e.Type__c == null && String.isNotBlank(e.Type_Name__c)) {

@@ -56,20 +56,25 @@ public with sharing class GatherlyApprovalController {
     public static Inbox getInbox() {
         Inbox box = new Inbox();
         box.canDecide = canDecide();
-        for (Registration__c r : [
-            SELECT Id, Name, Status__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c,
+        if (!box.canDecide && !Schema.sObjectType.Opportunity.isAccessible()) {
+            return box; // nothing to show someone who can neither decide nor see bookings
+        }
+        // the Approver's licence has no Opportunity access of its own, so the inbox reads in system mode (gated above)
+        for (Opportunity r : [
+            SELECT Id, Reference__c, StageName, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c,
                 Guest_Company__c, Request_Note__c, Seats__c, Seat_Labels__c, CreatedDate, Decided_On__c,
                 Decided_By__r.Name, Event__c, Event__r.Name, Event__r.Start__c, Event__r.Venue__r.Name,
                 Event__r.VIP_Seats_Left__c, Event__r.Reserved_VIP_Seats__c
-            FROM Registration__c
-            WHERE Status__c = 'Requested' OR (Status__c IN ('Approved', 'Rejected') AND Decided_On__c = LAST_N_DAYS:30)
+            FROM Opportunity
+            WHERE Event__c != NULL AND (StageName = 'Requested' OR (Decided_On__c = LAST_N_DAYS:30 AND StageName IN ('Approved', 'Pending Payment', 'Confirmed', 'Rejected', 'Expired')))
+            WITH SYSTEM_MODE
             ORDER BY CreatedDate
             LIMIT 500
         ]) {
             RequestRow row = new RequestRow();
             row.id = r.Id;
-            row.reference = r.Name;
-            row.status = r.Status__c;
+            row.reference = r.Reference__c;
+            row.status = r.StageName;
             row.guestName = (r.Guest_First_Name__c == null ? '' : r.Guest_First_Name__c + ' ') + r.Guest_Last_Name__c;
             row.email = r.Guest_Email__c;
             row.phone = r.Guest_Phone__c;
@@ -87,7 +92,7 @@ public with sharing class GatherlyApprovalController {
             row.vipSeatsLeft = r.Event__r.VIP_Seats_Left__c == null ? 0 : r.Event__r.VIP_Seats_Left__c.intValue();
             row.reservedVipSeats = r.Event__r.Reserved_VIP_Seats__c == null ? 0 : r.Event__r.Reserved_VIP_Seats__c.intValue();
             row.fits = row.vipSeatsLeft >= row.seats;
-            if (r.Status__c == 'Requested') {
+            if (r.StageName == 'Requested') {
                 box.pending.add(row);
             } else {
                 box.recent.add(row);

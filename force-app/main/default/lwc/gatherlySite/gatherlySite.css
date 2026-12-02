@@ -1245,3 +1245,17 @@ textarea.input {
         display: none;
     }
 }
+
+/* === PAYMENT (test gateway screen and pay link) === */
+.paybox {
+    margin-top: 24px;
+    padding: 24px;
+    border: 1px solid var(--line-2);
+    border-radius: 24px;
+    background: var(--card);
+}
+.paybox__timer {
+    margin: 12px 0 0;
+    font-size: 15px;
+    color: var(--ink-2);
+}

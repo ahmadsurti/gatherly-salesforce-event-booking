@@ -5,6 +5,8 @@ import getInbox from '@salesforce/apex/GatherlyApprovalController.getInbox';
 import approve from '@salesforce/apex/GatherlyApprovalController.approve';
 import reject from '@salesforce/apex/GatherlyApprovalController.reject';
 
+const STATUS_LABEL = { Approved: 'Approved, awaiting payment', 'Pending Payment': 'Paying now', Confirmed: 'Paid, seat confirmed', Rejected: 'Rejected', Expired: 'Expired, not paid' };
+
 const fmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
 
 export default class GatherlyApprovalInbox extends LightningElement {
@@ -38,8 +40,8 @@ export default class GatherlyApprovalInbox extends LightningElement {
             seatsText: `${r.seats} seat${r.seats > 1 ? 's' : ''}`,
             vipText: `${r.vipSeatsLeft} of ${r.reservedVipSeats} VIP seats left`,
             fitClass: r.fits ? 'fit fit--ok' : 'fit fit--no',
-            fitText: r.fits ? 'Fits' : 'Not enough VIP seats',
-            approveDisabled: !this.inbox.canDecide || !r.fits || this.busyId === r.id,
+            fitText: r.fits ? 'Seats available' : 'More requests than seats: first to pay gets them',
+            approveDisabled: !this.inbox.canDecide || this.busyId === r.id,
             rejectDisabled: !this.inbox.canDecide || this.busyId === r.id
         }));
     }
@@ -56,7 +58,8 @@ export default class GatherlyApprovalInbox extends LightningElement {
         return (this.inbox?.recent || []).map((r) => ({
             ...r,
             decided: r.decidedOn ? fmt.format(new Date(r.decidedOn)) : '',
-            statusClass: r.status === 'Approved' ? 'status status--ok' : 'status status--no',
+            status: STATUS_LABEL[r.status] || r.status,
+            statusClass: ['Approved', 'Pending Payment', 'Confirmed'].includes(r.status) ? 'status status--ok' : 'status status--no',
             seatsText: r.seatLabels || `${r.seats} seat${r.seats > 1 ? 's' : ''}`
         }));
     }
@@ -85,7 +88,7 @@ export default class GatherlyApprovalInbox extends LightningElement {
                 new ShowToastEvent({
                     title: isApprove ? 'Approved' : 'Rejected',
                     message: isApprove
-                        ? `${res.reference}: seats ${res.seats.join(', ')} assigned. The guest is being emailed.`
+                        ? `${res.reference}: approved. The guest is being emailed a payment link, and the first to pay gets the seat.`
                         : `${res.reference}: the guest was added to the interested list as a lead.`,
                     variant: isApprove ? 'success' : 'info'
                 })

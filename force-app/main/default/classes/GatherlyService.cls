@@ -7,6 +7,9 @@
  *  2. Booked_Seat__c.Seat_Key__c (event Id + seat) is a unique field, so even if the lock were
  *     bypassed the database itself rejects a second copy of the same seat.
  *
+ * An event is a Product2 and a booking / VIP request / interested-list entry is an Opportunity (stage = what it is):
+ * Confirmed, Requested, Approved, Rejected, Interested. Each Opportunity carries one Opportunity Product for its seats.
+ *
  * Runs without sharing because public site guests have no record access of their own.
  * Callers (the controllers) decide who may call what.
  */
@@ -58,12 +61,12 @@ public without sharing class GatherlyService {
         return seats;
     }
 
-    public static List<String> allSeats(Gatherly_Event__c e) {
+    public static List<String> allSeats(Product2 e) {
         return allSeats(Integer.valueOf(e.Venue__r.Rows__c), Integer.valueOf(e.Venue__r.Seats_Per_Row__c));
     }
 
     /** Reserved VIP seats are the front seats of the venue (A1, A2 ...). */
-    public static List<String> vipSeats(Gatherly_Event__c e) {
+    public static List<String> vipSeats(Product2 e) {
         List<String> vip = new List<String>();
         if (!e.Special_Requests__c || e.Reserved_VIP_Seats__c == null) {
             return vip;
@@ -77,20 +80,20 @@ public without sharing class GatherlyService {
 
     public static Set<String> takenSeats(Id eventId) {
         Set<String> taken = new Set<String>();
-        for (Booked_Seat__c s : [SELECT Seat_Label__c FROM Booked_Seat__c WHERE Registration__r.Event__c = :eventId WITH SYSTEM_MODE]) {
+        for (Booked_Seat__c s : [SELECT Seat_Label__c FROM Booked_Seat__c WHERE Event__c = :eventId WITH SYSTEM_MODE]) {
             taken.add(s.Seat_Label__c);
         }
         return taken;
     }
 
-    public static Gatherly_Event__c getEvent(Id eventId) {
-        List<Gatherly_Event__c> events = [
-            SELECT Id, Name, OwnerId, Status__c, Type_Name__c, Type__r.Lead_Queue__c, Start__c, End__c, Description__c, Image_URL__c, Image_URLs__c, Tagline__c,
+    public static Product2 getEvent(Id eventId) {
+        List<Product2> events = [
+            SELECT Id, Name, Event_Owner__c, Status__c, Type_Name__c, Type__r.Lead_Queue__c, Start__c, End__c, Description, Ticket_Price__c, VIP_Price__c, Is_Event__c, Image_URL__c, Image_URLs__c, Tagline__c,
                 Special_Requests__c, Reserved_VIP_Seats__c, Capacity__c, Public_Capacity__c, Public_Seats_Left__c,
                 VIP_Seats_Left__c, Seats_Booked__c, VIP_Seats_Given__c, Pending_Requests__c,
                 Venue__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c, Venue__r.Rows__c, Venue__r.Seats_Per_Row__c
-            FROM Gatherly_Event__c
-            WHERE Id = :eventId WITH SYSTEM_MODE
+            FROM Product2
+            WHERE Id = :eventId AND Is_Event__c = TRUE WITH SYSTEM_MODE
         ];
         if (events.isEmpty()) {
             throw new GatherlyException('This event no longer exists.');
@@ -99,21 +102,21 @@ public without sharing class GatherlyService {
     }
 
     /** Locks the event row for the rest of the transaction. Concurrent bookings queue behind it. */
-    private static Gatherly_Event__c lockEvent(Id eventId) {
-        List<Gatherly_Event__c> locked = [SELECT Id FROM Gatherly_Event__c WHERE Id = :eventId WITH SYSTEM_MODE FOR UPDATE];
+    public static Product2 lockEvent(Id eventId) {
+        List<Product2> locked = [SELECT Id FROM Product2 WHERE Id = :eventId WITH SYSTEM_MODE FOR UPDATE];
         if (locked.isEmpty()) {
             throw new GatherlyException('This event no longer exists.');
         }
         return getEvent(eventId); // fresh numbers, read after the lock is held
     }
 
-    private static void assertOpen(Gatherly_Event__c e) {
+    public static void assertOpen(Product2 e) {
         if (e.Status__c != 'Published' || e.Start__c <= System.now()) {
             throw new GatherlyException('This event is not open for registration.');
         }
     }
 
-    private static void assertSeatCount(Integer n) {
+    public static void assertSeatCount(Integer n) {
         if (n == null || n < 1 || n > MAX_SEATS) {
             throw new GatherlyException('You can choose between 1 and ' + MAX_SEATS + ' seats.');
         }
@@ -145,10 +148,15 @@ public without sharing class GatherlyService {
         return g;
     }
 
-    private static Registration__c newRegistration(Id eventId, Guest g, String status, Integer seats) {
-        return new Registration__c(
-            Event__c = eventId,
-            Status__c = status,
+    /** A booking, request or interest is an Opportunity on the event's Product; its stage says which. */
+    public static Opportunity newBooking(Product2 e, Guest g, String stage, Integer seats) {
+        return new Opportunity(
+            Name = (g.firstName + ' ' + g.lastName + ' - ' + e.Name).left(120),
+            StageName = stage,
+            CloseDate = e.Start__c.date(),
+            Pricebook2Id = GatherlyPricing.standardPricebookId(),
+            OwnerId = e.Event_Owner__c,
+            Event__c = e.Id,
             Seats__c = seats,
             Guest_First_Name__c = g.firstName,
             Guest_Last_Name__c = g.lastName,
@@ -158,7 +166,29 @@ public without sharing class GatherlyService {
         );
     }
 
-    private static Guest guestOf(Registration__c r) {
+    /**
+     * Saves the booking with its Opportunity Product (one line: the seats, at the ticket price or, for VIP, the VIP price)
+     * and links the guest's Contact (account + contact role) when there is one.
+     */
+    public static void saveBooking(Opportunity o, Product2 e, Boolean vip) {
+        if (o.Contact__c != null) {
+            o.AccountId = [SELECT AccountId FROM Contact WHERE Id = :o.Contact__c WITH SYSTEM_MODE].AccountId;
+        }
+        insert as system o;
+        insert as system new OpportunityLineItem(
+            OpportunityId = o.Id, PricebookEntryId = GatherlyPricing.entryFor(e), Quantity = o.Seats__c,
+            UnitPrice = vip ? GatherlyPricing.vipPrice(e) : GatherlyPricing.ticketPrice(e)
+        );
+        linkContactRole(o);
+    }
+
+    public static void linkContactRole(Opportunity o) {
+        if (o.Contact__c != null) {
+            insert as system new OpportunityContactRole(OpportunityId = o.Id, ContactId = o.Contact__c, IsPrimary = true);
+        }
+    }
+
+    public static Guest guestOf(Opportunity r) {
         Guest g = new Guest();
         g.firstName = r.Guest_First_Name__c;
         g.lastName = r.Guest_Last_Name__c;
@@ -171,7 +201,7 @@ public without sharing class GatherlyService {
     // ---------------------------------------------------------------- availability
 
     /** What the guest can do for a given number of seats: BOOK, REQUEST or INTEREST. */
-    public static String optionFor(Gatherly_Event__c e, Integer seats) {
+    public static String optionFor(Product2 e, Integer seats) {
         if (e.Public_Seats_Left__c >= seats) {
             return 'BOOK';
         }
@@ -193,37 +223,15 @@ public without sharing class GatherlyService {
 
         Savepoint sp = Database.setSavepoint();
         try {
-            Gatherly_Event__c e = lockEvent(eventId);
+            Product2 e = lockEvent(eventId);
             assertOpen(e);
 
-            Set<String> layout = new Set<String>(allSeats(e));
-            Set<String> vip = new Set<String>(vipSeats(e));
-            Set<String> taken = takenSeats(eventId);
-            List<String> unavailable = new List<String>();
-            for (String s : wanted) {
-                if (!layout.contains(s)) {
-                    throw new GatherlyException('Seat ' + s + ' does not exist at this venue.');
-                }
-                if (vip.contains(s)) {
-                    throw new GatherlyException('Seat ' + s + ' is reserved for VIP guests.');
-                }
-                if (taken.contains(s)) {
-                    unavailable.add(s);
-                }
-            }
-            if (!unavailable.isEmpty()) {
-                unavailable.sort();
-                throw new GatherlyException(
-                    'Sorry, seat ' + String.join(unavailable, ', ') + ' was just taken. Please pick another seat.'
-                );
-            }
-
-            List<String> sorted = new List<String>(wanted);
-            sorted.sort();
-            Registration__c reg = newRegistration(eventId, g, CONFIRMED, sorted.size());
+            List<String> sorted = checkPublicSeats(e, wanted);
+            Opportunity reg = newBooking(e, g, CONFIRMED, sorted.size());
             reg.Seat_Labels__c = String.join(sorted, ', ');
-            reg.Contact__c = findOrCreateContact(g, e.OwnerId, eventId);
-            insert as system reg;
+            reg.Lead__c = leadFor(g, e); // lead first, always: it is converted below because the seats are paid for (or free)
+            reg.Contact__c = findOrCreateContact(g, e.Event_Owner__c, eventId);
+            saveBooking(reg, e, false);
             insertSeats(reg.Id, eventId, sorted, false);
             return resultOf(reg.Id, sorted);
         } catch (Exception ex) {
@@ -232,12 +240,38 @@ public without sharing class GatherlyService {
         }
     }
 
+    /** Checks the chosen public seats are real, not VIP and not taken (or held). Returns them sorted. */
+    public static List<String> checkPublicSeats(Product2 e, Set<String> wanted) {
+        Set<String> layout = new Set<String>(allSeats(e));
+        Set<String> vip = new Set<String>(vipSeats(e));
+        Set<String> taken = takenSeats(e.Id);
+        List<String> unavailable = new List<String>();
+        for (String s : wanted) {
+            if (!layout.contains(s)) {
+                throw new GatherlyException('Seat ' + s + ' does not exist at this venue.');
+            }
+            if (vip.contains(s)) {
+                throw new GatherlyException('Seat ' + s + ' is reserved for VIP guests.');
+            }
+            if (taken.contains(s)) {
+                unavailable.add(s);
+            }
+        }
+        if (!unavailable.isEmpty()) {
+            unavailable.sort();
+            throw new GatherlyException('Sorry, seat ' + String.join(unavailable, ', ') + ' was just taken. Please pick another seat.');
+        }
+        List<String> sorted = new List<String>(wanted);
+        sorted.sort();
+        return sorted;
+    }
+
     // ---------------------------------------------------------------- 2. VIP special request
 
     public static Result requestVip(Id eventId, Guest guest, Integer seats, String note) {
         Guest g = clean(guest);
         assertSeatCount(seats);
-        Gatherly_Event__c e = getEvent(eventId);
+        Product2 e = getEvent(eventId);
         assertOpen(e);
         if (optionFor(e, seats) != 'REQUEST') {
             throw new GatherlyException(
@@ -248,16 +282,17 @@ public without sharing class GatherlyService {
         }
         Integer open = [
             SELECT COUNT()
-            FROM Registration__c
-            WHERE Event__c = :eventId AND Guest_Email__c = :g.email AND Status__c = :REQUESTED WITH SYSTEM_MODE
+            FROM Opportunity
+            WHERE Event__c = :eventId AND Guest_Email__c = :g.email AND StageName = :REQUESTED WITH SYSTEM_MODE
         ];
         if (open > 0) {
             throw new GatherlyException('You already have a pending request for this event.');
         }
-        Registration__c reg = newRegistration(eventId, g, REQUESTED, seats);
+        Opportunity reg = newBooking(e, g, REQUESTED, seats);
         reg.Request_Note__c = String.isBlank(note) ? null : note.trim().left(255);
-        reg.Contact__c = existingContactId(g.email);
-        insert as system reg;
+        reg.Is_VIP__c = true;
+        linkAsProspect(reg, g, e); // a lead from the moment they ask; a contact only once they have paid
+        saveBooking(reg, e, true);
         return resultOf(reg.Id, new List<String>());
     }
 
@@ -266,54 +301,39 @@ public without sharing class GatherlyService {
     public static Result joinInterested(Id eventId, Guest guest, Integer seats) {
         Guest g = clean(guest);
         assertSeatCount(seats);
-        Gatherly_Event__c e = getEvent(eventId);
+        Product2 e = getEvent(eventId);
         assertOpen(e);
         if (optionFor(e, seats) != 'INTEREST') {
             throw new GatherlyException('Seats are still available for this event.');
         }
-        Registration__c reg = newRegistration(eventId, g, INTERESTED, seats);
+        Opportunity reg = newBooking(e, g, INTERESTED, seats);
         linkAsProspect(reg, g, e);
-        insert as system reg;
+        saveBooking(reg, e, false);
         return resultOf(reg.Id, new List<String>());
     }
 
     // ---------------------------------------------------------------- approver decisions
 
+    /**
+     * The Approver can approve as many requests as they like. Approving does NOT give a seat: it emails a payment link, and the
+     * seat goes to whoever pays first (see GatherlyCheckout.startVipPayment). The approval is valid for Approval_Hours.
+     */
     public static Result approve(Id registrationId) {
-        Savepoint sp = Database.setSavepoint();
-        try {
-            Registration__c reg = pendingRequest(registrationId);
-            Gatherly_Event__c e = lockEvent(reg.Event__c);
-            Set<String> taken = takenSeats(e.Id);
-            List<String> free = new List<String>();
-            for (String s : vipSeats(e)) {
-                if (!taken.contains(s) && free.size() < reg.Seats__c) {
-                    free.add(s);
-                }
-            }
-            if (free.size() < reg.Seats__c) {
-                throw new GatherlyException(
-                    'Only ' + e.VIP_Seats_Left__c + ' VIP seat(s) left - this request needs ' + reg.Seats__c + '.'
-                );
-            }
-            reg.Contact__c = findOrCreateContact(guestOf(reg), e.OwnerId, e.Id);
-            reg.Status__c = APPROVED;
-            reg.Seat_Labels__c = String.join(free, ', ');
-            reg.Decided_By__c = UserInfo.getUserId();
-            reg.Decided_On__c = System.now();
-            update as system reg;
-            insertSeats(reg.Id, e.Id, free, true);
-            return resultOf(reg.Id, free);
-        } catch (Exception ex) {
-            Database.rollback(sp);
-            throw asGatherly(ex);
-        }
+        Opportunity reg = pendingRequest(registrationId);
+        reg.StageName = APPROVED;
+        reg.Is_VIP__c = true;
+        reg.Pay_Token__c = GatherlyPayments.token();
+        reg.Approval_Expires__c = System.now().addHours(GatherlyPayments.approvalHours());
+        reg.Decided_By__c = UserInfo.getUserId();
+        reg.Decided_On__c = System.now();
+        update as system reg; // the "VIP approved" flow emails the payment link
+        return resultOf(reg.Id, new List<String>());
     }
 
     public static Result reject(Id registrationId) {
-        Registration__c reg = pendingRequest(registrationId);
-        Gatherly_Event__c e = getEvent(reg.Event__c);
-        reg.Status__c = REJECTED;
+        Opportunity reg = pendingRequest(registrationId);
+        Product2 e = getEvent(reg.Event__c);
+        reg.StageName = REJECTED;
         reg.Decided_By__c = UserInfo.getUserId();
         reg.Decided_On__c = System.now();
         linkAsProspect(reg, guestOf(reg), e);
@@ -321,15 +341,15 @@ public without sharing class GatherlyService {
         return resultOf(reg.Id, new List<String>());
     }
 
-    private static Registration__c pendingRequest(Id registrationId) {
-        List<Registration__c> regs = [
-            SELECT Id, Event__c, Status__c, Seats__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c,
+    private static Opportunity pendingRequest(Id registrationId) {
+        List<Opportunity> regs = [
+            SELECT Id, Event__c, StageName, Seats__c, Is_VIP__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c,
                 Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c
-            FROM Registration__c
+            FROM Opportunity
             WHERE Id = :registrationId
             WITH SYSTEM_MODE FOR UPDATE
         ];
-        if (regs.isEmpty() || regs[0].Status__c != REQUESTED) {
+        if (regs.isEmpty() || regs[0].StageName != REQUESTED) {
             throw new GatherlyException('This request has already been decided.');
         }
         return regs[0];
@@ -337,12 +357,13 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- seats
 
-    private static void insertSeats(Id regId, Id eventId, List<String> labels, Boolean isVip) {
+    public static void insertSeats(Id regId, Id eventId, List<String> labels, Boolean isVip) {
         List<Booked_Seat__c> rows = new List<Booked_Seat__c>();
         for (String s : labels) {
             rows.add(
                 new Booked_Seat__c(
-                    Registration__c = regId,
+                    Opportunity__c = regId,
+                    Event__c = eventId,
                     Seat_Label__c = s,
                     Is_VIP__c = isVip,
                     Seat_Key__c = String.valueOf(eventId) + '-' + s
@@ -397,9 +418,9 @@ public without sharing class GatherlyService {
         List<Lead> leads = [
             SELECT Id
             FROM Lead
-            WHERE Email = :email AND IsConverted = FALSE AND (Interested_Event__c = :eventId OR Interested_Event__c = NULL)
+            WHERE Email = :email AND IsConverted = FALSE AND (Event_Interest__c = :eventId OR Event_Interest__c = NULL)
             WITH SYSTEM_MODE
-            ORDER BY Interested_Event__c NULLS LAST, CreatedDate
+            ORDER BY Event_Interest__c NULLS LAST, CreatedDate
             LIMIT 1
         ];
         return leads.isEmpty() ? null : leads[0];
@@ -454,26 +475,20 @@ public without sharing class GatherlyService {
     }
 
     /**
-     * Not a paying guest (interested / rejected): link an existing Contact if they already are one,
-     * otherwise reuse this event's Lead (or adopt a lead with no event) or create a new Lead for this event.
+     * Every guest is a lead for the event the moment we have their details, paying or not. One lead per person per event:
+     * this event's lead is reused (or a lead with no event is adopted), otherwise a new one is made. Duplicate rules only warn.
+     * The lead is converted into a contact only when they have paid (findOrCreateContact).
      */
-    @TestVisible
-    private static void linkAsProspect(Registration__c reg, Guest g, Gatherly_Event__c e) {
-        Id contactId = existingContactId(g.email);
-        if (contactId != null) {
-            reg.Contact__c = contactId;
-            return;
-        }
+    public static Id leadFor(Guest g, Product2 e) {
         Lead found = openLeadFor(g.email, e.Id);
         Lead l;
         if (found != null) {
-            l = new Lead(Id = found.Id, Interest_Type__c = e.Type_Name__c, Interested_Event__c = e.Id);
+            l = new Lead(Id = found.Id, Interest_Type__c = e.Type_Name__c, Event_Interest__c = e.Id);
             if (g.phone != null) {
                 l.Phone = g.phone;
             }
             saveAllowingDuplicates(l);
         } else {
-            // one lead per person per event: a new event means a new lead (duplicate rules warn, never block)
             l = new Lead(
                 FirstName = g.firstName,
                 LastName = g.lastName,
@@ -482,16 +497,21 @@ public without sharing class GatherlyService {
                 Company = g.company != null ? g.company : 'Individual',
                 LeadSource = 'Web',
                 Interest_Type__c = e.Type_Name__c,
-                Interested_Event__c = e.Id,
+                Event_Interest__c = e.Id,
                 OwnerId = leadOwnerFor(e)
             );
             saveAllowingDuplicates(l);
         }
-        reg.Lead__c = l.Id;
+        return l.Id;
+    }
+
+    @TestVisible
+    private static void linkAsProspect(Opportunity reg, Guest g, Product2 e) {
+        reg.Lead__c = leadFor(g, e);
     }
 
     /** New leads go to the queue set on the event's type (the team that follows up that kind of event), else the event owner. */
-    private static Id leadOwnerFor(Gatherly_Event__c e) {
+    private static Id leadOwnerFor(Product2 e) {
         String queue = e.Type__r?.Lead_Queue__c;
         if (String.isNotBlank(queue)) {
             List<Group> q = [SELECT Id FROM Group WHERE Type = 'Queue' AND DeveloperName = :queue.trim() WITH SYSTEM_MODE LIMIT 1];
@@ -499,22 +519,22 @@ public without sharing class GatherlyService {
                 return q[0].Id;
             }
         }
-        return e.OwnerId;
+        return e.Event_Owner__c;
     }
 
     // ---------------------------------------------------------------- helpers
 
-    private static Result resultOf(Id regId, List<String> seats) {
-        Registration__c r = [SELECT Name, Status__c FROM Registration__c WHERE Id = :regId WITH SYSTEM_MODE];
+    public static Result resultOf(Id regId, List<String> seats) {
+        Opportunity r = [SELECT Reference__c, StageName FROM Opportunity WHERE Id = :regId WITH SYSTEM_MODE];
         Result res = new Result();
-        res.reference = r.Name;
-        res.status = r.Status__c;
+        res.reference = r.Reference__c;
+        res.status = r.StageName;
         res.seats = seats;
         res.registrationId = regId;
         return res;
     }
 
-    private static GatherlyException asGatherly(Exception ex) {
+    public static GatherlyException asGatherly(Exception ex) {
         if (ex instanceof GatherlyException) {
             return (GatherlyException) ex;
         }

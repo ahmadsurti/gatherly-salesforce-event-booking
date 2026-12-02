@@ -31,7 +31,7 @@ All data in the screenshots is sample data.
 | Role | App | Can do |
 |---|---|---|
 | Guest (public, no login) | Gatherly site | Browse events, book seats, send a VIP request, join an interested list |
-| Event Organizer | **Gatherly** | Dashboard, Gatherly Events, Venues, Registrations (read-only), Leads, Contacts, Accounts, Reports |
+| Event Organizer | **Gatherly** | Dashboard, Events (Products), Venues, Bookings (Opportunities), Leads, Contacts, Accounts, Reports |
 | Event Approver | **Gatherly Approvals** | Approve or reject VIP requests. Nothing else |
 
 Access comes from the permission sets `Gatherly_Organizer`, `Gatherly_Approver` and `Gatherly_Admin`. Only users with the **Gatherly: Approve Requests** custom permission can decide VIP requests, and the Apex checks this as well as the UI.
@@ -62,9 +62,9 @@ Every event has an **Event Type** (the Event Types tab in the Gatherly app, 13 a
 ## Data model
 
 - `Venue__c`: City, Address, Rows, Seats per Row, Capacity (formula).
-- `Gatherly_Event__c`: Type, Status (Draft/Published), Venue, Start/End, Special Requests, Reserved VIP Seats. Roll-ups and formulas cover seats booked, VIP given, pending requests, interested seats, total demand, fill rate, demand vs capacity and overflow.
-- `Registration__c` (`GTH-00001`): child of Event. Status is Confirmed, Requested, Approved, Rejected or Interested. Holds the guest details plus links to a Contact or Lead.
-- `Booked_Seat__c`: child of Registration. One row per taken seat, with a unique Seat Key.
+- **Event = `Product2`** (`Is_Event__c` on): Type, Status (Draft/Published), Venue, Start/End, Special Requests, Reserved VIP Seats, Ticket Price and VIP Price (0 = free), Event Owner. Each event has an entry in the **Standard Price Book**. Seat counts (booked, VIP given, pending requests, interested, total demand) are kept up to date by `GatherlyRollup`; formulas give fill rate, demand vs capacity and overflow.
+- **Booking = `Opportunity`** (`GTH-00001`) on the event: **Stage** is Confirmed, Requested, Approved, Rejected or Interested. Holds the guest details, links to a Contact or Lead, a contact role, and one **Opportunity Product** for its seats (ticket or VIP price).
+- `Booked_Seat__c`: one row per taken seat (links to the Opportunity and the event), with a unique Seat Key.
 - Lead fields: Gatherly Interest (type), Last Invited To (the event), and invite formula fields used in the email.
 
 ## Code map
@@ -101,4 +101,18 @@ sf apex run test --class-names GatherlyServiceTest --code-coverage --target-org 
 sf community publish --name Gatherly --target-org practice
 ```
 
-Sample data: `scripts/apex/seed-1-venues-events.apex`, then `scripts/apex/seed-2-bookings.apex` (edit the settings at the top for each event). Users: `scripts/apex/create-users.apex` (already run).
+Sample data (written for the old Event / Registration objects, not updated for Product / Opportunity): `scripts/apex/seed-1-venues-events.apex`, then `scripts/apex/seed-2-bookings.apex` (edit the settings at the top for each event). Users: `scripts/apex/create-users.apex` (already run).
+
+## Moving from Event / Registration to Product / Opportunity
+
+`scripts/apex/migrate-1-events-to-products.apex` copies every old Event to a Product (with a price book entry), every Registration to an Opportunity with its Opportunity Product and contact role, and re-points seats, speakers, lead links and pictures. It is meant to run once, before the code is deployed. The old `Gatherly_Event__c` and `Registration__c` objects are still in the org, unused, until the data is signed off. Opportunities keep today's created date, not the original one.
+
+## Paying for a seat (lead first, convert on payment)
+
+- **Lead first:** a guest becomes a lead for the event as soon as they finish the details step, paying or not.
+- **Pending Payment:** when they tap Pay, their seats are held (real Booked Seat rows, so nobody else can take them) for 15 minutes. The booking is a Pending Payment Opportunity and they are still only a lead.
+- **Confirmed = paid:** only when the payment arrives is the lead converted into a contact and account, and the confirmation email sent. A failed or abandoned payment frees the seats and the guest stays a lead.
+- **VIP requests:** the Approver can approve any number. Approving emails a payment link (valid 48 hours) and gives no seat. Each tap on the link holds a VIP seat if one is free; the first to pay gets it. If they are all gone the guest is added to the interested list and is not charged. An expired approval can be requested again.
+- **Late payments:** a payment that arrives after its hold ended still confirms if the seats are still free. Only if they are gone is the booking flagged **Needs Refund** (refund it in the payment gateway, then clear the box).
+- **Swappable gateway:** payments go through `GatherlyPaymentGateway`. `GatherlyFakeGateway` (a test payment screen, no money moves) is the default. To plug in Cashfree, Razorpay or any other: write a class that implements the interface, call `GatherlyCheckout.confirm(ref)` / `fail(ref)` from its webhook, and put the class name in Custom Metadata > Gatherly Setting > Default. Hold minutes and approval hours are in the same record.
+- Held seats are released whenever someone looks at an event, plus an hourly sweeper (`GatherlyHoldSweeper`). `scripts/apex/migrate-2-payment-stages.apex` brings older data in line.

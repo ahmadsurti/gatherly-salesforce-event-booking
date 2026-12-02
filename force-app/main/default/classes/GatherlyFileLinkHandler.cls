@@ -13,7 +13,7 @@ public without sharing class GatherlyFileLinkHandler {
     private static Set<Id> pendingFromDelete = new Set<Id>();
 
     private static Set<Id> relevant(Set<Id> ids) {
-        String eventPrefix = Gatherly_Event__c.SObjectType.getDescribe().getKeyPrefix();
+        String eventPrefix = Product2.SObjectType.getDescribe().getKeyPrefix();
         String speakerPrefix = Event_Speaker__c.SObjectType.getDescribe().getKeyPrefix();
         Set<Id> out = new Set<Id>();
         for (Id i : ids) {
@@ -61,7 +61,7 @@ public without sharing class GatherlyFileLinkHandler {
         if (entityIds.isEmpty()) {
             return;
         }
-        String eventPrefix = Gatherly_Event__c.SObjectType.getDescribe().getKeyPrefix();
+        String eventPrefix = Product2.SObjectType.getDescribe().getKeyPrefix();
 
         // every image File that is still on those records, newest first
         List<ContentDocumentLink> all = [
@@ -120,7 +120,7 @@ public without sharing class GatherlyFileLinkHandler {
         }
 
         // records with no picture left are cleared, so the site stops showing a deleted picture
-        List<Gatherly_Event__c> events = new List<Gatherly_Event__c>();
+        List<Product2> events = new List<Product2>();
         List<Event_Speaker__c> speakers = new List<Event_Speaker__c>();
         for (Id entityId : entityIds) {
             List<String> urls = urlsByEntity.containsKey(entityId) ? urlsByEntity.get(entityId) : new List<String>();
@@ -130,7 +130,7 @@ public without sharing class GatherlyFileLinkHandler {
                     urls.remove(urls.size() - 1);
                 }
                 events.add(
-                    new Gatherly_Event__c(
+                    new Product2(
                         Id = entityId,
                         Image_URL__c = urls.isEmpty() ? null : urls[0],
                         Image_URLs__c = urls.isEmpty() ? null : String.join(urls, '\n')

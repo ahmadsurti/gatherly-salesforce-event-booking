@@ -1,0 +1,16 @@
+trigger GatherlyProductTrigger on Product2(before insert, before update, after insert, after update) {
+    List<Product2> events = new List<Product2>();
+    for (Product2 p : Trigger.new) {
+        if (p.Is_Event__c == true) {
+            events.add(p);
+        }
+    }
+    if (events.isEmpty()) {
+        return;
+    }
+    if (Trigger.isBefore) {
+        GatherlyEventTriggerHandler.beforeSave(events, Trigger.oldMap);
+    } else {
+        GatherlyEventTriggerHandler.afterSave(events, Trigger.oldMap);
+    }
+}

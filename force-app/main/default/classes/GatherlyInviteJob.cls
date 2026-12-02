@@ -1,6 +1,6 @@
 /**
  * When an event is published, finds open Leads interested in the same event type and stamps
- * Lead.Gatherly_Invite_Event__c. The "Gatherly - Send Event Invite" flow emails them from there
+ * Lead.Invite_Product__c. The "Gatherly - Send Event Invite" flow emails them from there
  * (flow email alerts have a much higher daily limit than Apex email in this org).
  *
  * Gatherly keeps one lead per person per event, so a person can have several leads of one type; they still
@@ -19,11 +19,11 @@ public without sharing class GatherlyInviteJob implements Queueable {
     public void execute(QueueableContext ctx) {
         List<Lead> updates = new List<Lead>();
         Set<String> invited = new Set<String>(); // one invite per person, even if they have several event leads
-        for (Gatherly_Event__c e : [SELECT Id, Type_Name__c FROM Gatherly_Event__c WHERE Id IN :eventIds WITH SYSTEM_MODE]) {
+        for (Product2 e : [SELECT Id, Type_Name__c FROM Product2 WHERE Id IN :eventIds WITH SYSTEM_MODE]) {
             Set<Id> leadIds = new Set<Id>();
-            for (Registration__c r : [
+            for (Opportunity r : [
                 SELECT Lead__c
-                FROM Registration__c
+                FROM Opportunity
                 WHERE Lead__c != NULL AND Event__r.Type_Name__c = :e.Type_Name__c AND Event__c != :e.Id WITH SYSTEM_MODE
             ]) {
                 leadIds.add(r.Lead__c);
@@ -36,12 +36,12 @@ public without sharing class GatherlyInviteJob implements Queueable {
                     AND Email != NULL
                     AND (Id IN :leadIds
                     OR Interest_Type__c = :e.Type_Name__c)
-                    AND (Gatherly_Invite_Event__c = NULL
-                    OR Gatherly_Invite_Event__c != :e.Id)
+                    AND (Invite_Product__c = NULL
+                    OR Invite_Product__c != :e.Id)
                 WITH SYSTEM_MODE ORDER BY CreatedDate DESC LIMIT 5000
             ]) {
                 if (invited.add(e.Id + l.Email.toLowerCase())) {
-                    updates.add(new Lead(Id = l.Id, Gatherly_Invite_Event__c = e.Id));
+                    updates.add(new Lead(Id = l.Id, Invite_Product__c = e.Id));
                 }
             }
         }
