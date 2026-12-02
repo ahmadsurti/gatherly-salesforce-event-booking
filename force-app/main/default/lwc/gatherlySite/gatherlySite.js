@@ -1,9 +1,14 @@
 import { LightningElement } from 'lwc';
 import getEvents from '@salesforce/apex/GatherlySiteController.getEvents';
 import getEvent from '@salesforce/apex/GatherlySiteController.getEvent';
-import book from '@salesforce/apex/GatherlySiteController.book';
 import requestVip from '@salesforce/apex/GatherlySiteController.requestVip';
 import joinInterested from '@salesforce/apex/GatherlySiteController.joinInterested';
+import captureLead from '@salesforce/apex/GatherlySiteController.captureLead';
+import startCheckout from '@salesforce/apex/GatherlySiteController.startCheckout';
+import payInfo from '@salesforce/apex/GatherlySiteController.payInfo';
+import startVipCheckout from '@salesforce/apex/GatherlySiteController.startVipCheckout';
+import requestAgain from '@salesforce/apex/GatherlySiteController.requestAgain';
+import payTest from '@salesforce/apex/GatherlySiteController.payTest';
 
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
@@ -39,10 +44,11 @@ const speakerRow = (list) => list.map((p, k) => ({ key: k + '-' + p.name, name: 
 
 const colorKey = (e) => (e.typeColor || 'Green').toLowerCase();
 const typeKey = (type) => (type || '').toLowerCase().replace(/[^a-z]/g, '');
+const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
 const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong. Please try again.';
 
 export default class GatherlySite extends LightningElement {
-    view = 'list'; // list | detail | book | done
+    view = 'list'; // list | detail | book | pay | paylink | done
     loading = true;
     error;
     events = [];
@@ -59,10 +65,25 @@ export default class GatherlySite extends LightningElement {
     submitting = false;
     formError;
     result;
+    checkout; // an open payment: { session, result }
+    link; // the VIP pay-link page: { token, info }
+    flash; // 'gone' | 'refund' | 'again' | undefined: special end screens
+    secondsLeft = 0;
+    timer;
 
     connectedCallback() {
-        const deepLink = new URLSearchParams(window.location.search).get('event');
+        const params = new URLSearchParams(window.location.search);
+        const deepLink = params.get('event');
+        const payToken = params.get('pay');
+        if (payToken) {
+            this.openPayLink(payToken);
+            return;
+        }
         this.loadEvents().then(() => deepLink && this.openEvent(deepLink));
+    }
+
+    disconnectedCallback() {
+        clearInterval(this.timer);
     }
 
     // ------------------------------------------------------------ data
@@ -129,6 +150,12 @@ export default class GatherlySite extends LightningElement {
     }
     get isDone() {
         return this.view === 'done';
+    }
+    get isPay() {
+        return this.view === 'pay';
+    }
+    get isPayLink() {
+        return this.view === 'paylink';
     }
 
     get filters() {
@@ -211,6 +238,9 @@ export default class GatherlySite extends LightningElement {
     }
 
     goHome() {
+        clearInterval(this.timer);
+        this.flash = undefined;
+        this.link = undefined;
         this.view = 'list';
         this.event = undefined;
         this.result = undefined;
@@ -396,7 +426,7 @@ export default class GatherlySite extends LightningElement {
     get requestHint() {
         const e = this.event;
         if (this.isRequestMode) {
-            return `${e.vipSeatsLeft} reserved seat(s) left. If approved, we assign front-row seats and email you.`;
+            return `${e.vipSeatsLeft} reserved seat(s) left. If approved, we email you a payment link, and the seat is yours once you pay.`;
         }
         if (e.specialRequests && e.vipSeatsLeft > 0) {
             return `Only ${e.vipSeatsLeft} reserved seat(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the interested list instead.`;
@@ -404,8 +434,21 @@ export default class GatherlySite extends LightningElement {
         return "There are no seats left, so you'll join the interested list.";
     }
 
+    get isPaid() {
+        return this.isBookMode && (this.event?.ticketPrice || 0) > 0;
+    }
+    get priceLine() {
+        return this.event && this.event.ticketPrice > 0 ? `${money(this.event.ticketPrice)} per seat` : '';
+    }
+    get total() {
+        return (this.event?.ticketPrice || 0) * this.selectedSeats.length;
+    }
+    get totalLabel() {
+        return money(this.total);
+    }
+
     get finalLabel() {
-        if (this.isBookMode) return 'Confirm booking';
+        if (this.isBookMode) return this.isPaid ? `Pay ${this.totalLabel}` : 'Confirm booking';
         if (this.isRequestMode) return 'Send request';
         return 'Join the interested list';
     }
@@ -425,6 +468,11 @@ export default class GatherlySite extends LightningElement {
         if (this.step === 2 && this.isBookMode && this.selectedSeats.length === 0) {
             this.formError = 'Choose at least one seat to continue.';
             return;
+        }
+        if (this.step === 1) {
+            // lead first: from here on they are a lead for this event, whether or not they ever pay
+            const guest = Object.fromEntries(Object.entries(this.guest).map(([k, v]) => [k, v.trim()]));
+            captureLead({ eventId: this.event.id, guest }).catch(() => {});
         }
         this.step += 1;
         this.scrollTop();
@@ -446,7 +494,12 @@ export default class GatherlySite extends LightningElement {
         const eventId = this.event.id;
         try {
             if (this.isBookMode) {
-                this.result = await book({ eventId, guest, seats: this.selectedSeats });
+                const co = await startCheckout({ eventId, guest, seats: this.selectedSeats });
+                if (co.state === 'PAY') {
+                    this.beginPayment(co);
+                    return;
+                }
+                this.result = co.result;
             } else if (this.isRequestMode) {
                 this.result = await requestVip({ eventId, guest, seats: this.seatCount, note: this.note });
             } else {
@@ -472,10 +525,184 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    // ------------------------------------------------------------ pay
+
+    beginPayment(co) {
+        this.checkout = co;
+        this.formError = undefined;
+        this.view = 'pay';
+        clearInterval(this.timer);
+        const end = new Date(co.session.expiresAt).getTime();
+        const tick = () => {
+            this.secondsLeft = Math.max(0, Math.round((end - Date.now()) / 1000));
+        };
+        tick();
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this.timer = setInterval(tick, 1000);
+        this.scrollTop();
+    }
+
+    get payAmount() {
+        return money(this.checkout?.session?.amount);
+    }
+    get payReference() {
+        return this.checkout?.result?.reference;
+    }
+    get paySeats() {
+        return (this.checkout?.result?.seats || []).join(', ');
+    }
+    get holdClock() {
+        const m = Math.floor(this.secondsLeft / 60);
+        const s = this.secondsLeft % 60;
+        return `${m}:${String(s).padStart(2, '0')}`;
+    }
+    get holdOver() {
+        return this.secondsLeft <= 0;
+    }
+    get payLabel() {
+        return this.submitting ? 'Processing...' : `Pay ${this.payAmount}`;
+    }
+
+    async handlePay() {
+        await this.finishPayment(true);
+    }
+    async handlePayFail() {
+        await this.finishPayment(false);
+    }
+
+    async finishPayment(success) {
+        this.submitting = true;
+        this.formError = undefined;
+        try {
+            const res = await payTest({ ref: this.checkout.session.ref, success });
+            clearInterval(this.timer);
+            if (res.status === 'Confirmed') {
+                this.result = res;
+                this.flash = undefined;
+                this.view = 'done';
+            } else if (res.status === 'NeedsRefund') {
+                this.result = res;
+                this.flash = 'refund';
+                this.view = 'done';
+            } else {
+                // payment failed or was cancelled: the seats are free again
+                if (this.link) {
+                    await this.openPayLink(this.link.token);
+                } else {
+                    this.event = await getEvent({ eventId: this.event.id });
+                    this.selectedSeats = [];
+                    this.view = 'book';
+                    this.step = 2;
+                }
+                this.formError = 'The payment did not go through, so your seats were released. You can try again.';
+            }
+            this.scrollTop();
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    // ------------------------------------------------------------ VIP pay link
+
+    async openPayLink(token) {
+        this.loading = true;
+        try {
+            const info = await payInfo({ token });
+            this.link = { token, info };
+            if (info.eventId) {
+                this.event = await getEvent({ eventId: info.eventId });
+                this.guest = { ...this.guest, firstName: info.guestName || '', lastName: '' };
+            }
+            this.view = 'paylink';
+        } catch (e) {
+            this.error = errorText(e);
+            this.view = 'list';
+        } finally {
+            this.loading = false;
+        }
+    }
+
+    get linkInfo() {
+        return this.link?.info || {};
+    }
+    get linkReady() {
+        return this.linkInfo.state === 'READY';
+    }
+    get linkPaid() {
+        return this.linkInfo.state === 'PAID';
+    }
+    get linkExpired() {
+        return this.linkInfo.state === 'EXPIRED';
+    }
+    get linkInvalid() {
+        return this.linkInfo.state === 'INVALID';
+    }
+    get linkAmount() {
+        return money(this.linkInfo.amount);
+    }
+    get linkSeatsText() {
+        const n = this.linkInfo.seats;
+        return `${n} reserved seat${n > 1 ? 's' : ''}`;
+    }
+    get linkPayBy() {
+        return this.linkInfo.payBy ? `${longDate.format(new Date(this.linkInfo.payBy))}, ${timeFmt.format(new Date(this.linkInfo.payBy))}` : '';
+    }
+
+    async handleLinkPay() {
+        this.submitting = true;
+        this.formError = undefined;
+        try {
+            const co = await startVipCheckout({ token: this.link.token });
+            if (co.state === 'PAY') {
+                this.beginPayment(co);
+            } else if (co.state === 'CONFIRMED') {
+                this.result = co.result;
+                this.flash = undefined;
+                this.view = 'done';
+            } else if (co.state === 'GONE') {
+                this.flash = 'gone';
+                this.view = 'done';
+            } else {
+                await this.openPayLink(this.link.token);
+            }
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    async handleRequestAgain() {
+        this.submitting = true;
+        try {
+            await requestAgain({ token: this.link.token });
+            this.flash = 'again';
+            this.view = 'done';
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
     // ------------------------------------------------------------ done
 
     get doneConfirmed() {
-        return this.result?.status === 'Confirmed';
+        return !this.flash && this.result?.status === 'Confirmed';
+    }
+    get doneGone() {
+        return this.flash === 'gone';
+    }
+    get doneRefund() {
+        return this.flash === 'refund';
+    }
+    get doneAgain() {
+        return this.flash === 'again';
+    }
+    get mailTo() {
+        return this.guest.email || 'your email';
     }
     get doneRequested() {
         return this.result?.status === 'Requested';

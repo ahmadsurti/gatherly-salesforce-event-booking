@@ -209,31 +209,25 @@ private class GatherlyServiceTest {
     }
 
     @IsTest
-    static void approverApprovesIntoReservedSeatsUntilTheyRunOut() {
+    static void approverCanApproveAnyNumberAndNoSeatIsGivenUntilPayment() {
         Id eventId = ev('AI Night').Id;
         fillPublicSeats(eventId);
         Id first = GatherlyService.requestVip(eventId, guest('V1', 'v1@example.com'), 3, null).registrationId;
         Id second = GatherlyService.requestVip(eventId, guest('V2', 'v2@example.com'), 2, null).registrationId;
+        Id third = GatherlyService.requestVip(eventId, guest('V3', 'v3@example.com'), 1, null).registrationId;
+        Assert.areEqual(0, [SELECT COUNT() FROM Contact WHERE Email LIKE 'v_@example.com'], 'a request is a lead, not a contact');
         User u = approver();
+        Test.startTest();
 
         System.runAs(u) {
             GatherlyApprovalController.Inbox box = GatherlyApprovalController.getInbox();
             Assert.isTrue(box.canDecide);
-            Assert.areEqual(2, box.pending.size());
+            Assert.areEqual(3, box.pending.size());
 
-            GatherlyService.Result r = GatherlyApprovalController.approve(first);
-            Assert.areEqual('Approved', r.status);
-            Assert.areEqual(new List<String>{ 'A1', 'A2', 'A3' }, r.seats);
+            Assert.areEqual('Approved', GatherlyApprovalController.approve(first).status);
+            Assert.areEqual('Approved', GatherlyApprovalController.approve(second).status, '3 + 2 seats approved for 4 VIP seats: not blocked');
 
             Exception err;
-            try {
-                GatherlyApprovalController.approve(second); // needs 2, only A4 left
-            } catch (AuraHandledException ex) {
-                err = ex;
-            }
-            Assert.isTrue(errorOf(err).contains('Only 1 VIP seat'), errorOf(err));
-
-            err = null;
             try {
                 GatherlyApprovalController.approve(first); // already decided
             } catch (AuraHandledException ex) {
@@ -241,19 +235,24 @@ private class GatherlyServiceTest {
             }
             Assert.isTrue(errorOf(err).contains('already been decided'));
 
-            GatherlyApprovalController.reject(second);
-            Assert.areEqual(2, GatherlyApprovalController.getInbox().recent.size());
+            GatherlyApprovalController.reject(third);
+            Assert.areEqual(3, GatherlyApprovalController.getInbox().recent.size());
         }
-        Opportunity approved = [SELECT StageName, Contact__r.Email, Decided_By__c FROM Opportunity WHERE Id = :first];
-        Assert.areEqual('v1@example.com', approved.Contact__r.Email);
+        Opportunity approved = [SELECT StageName, Contact__c, Lead__c, Is_VIP__c, Pay_Token__c, Approval_Expires__c, Decided_By__c, Seat_Labels__c FROM Opportunity WHERE Id = :first];
+        Assert.areEqual('Approved', approved.StageName);
+        Assert.isNull(approved.Contact__c, 'not a contact until they pay');
+        Assert.isNotNull(approved.Lead__c);
+        Assert.isTrue(approved.Is_VIP__c);
+        Assert.isNotNull(approved.Pay_Token__c);
+        Assert.isTrue(approved.Approval_Expires__c > System.now().addHours(47));
+        Assert.isNull(approved.Seat_Labels__c, 'approval gives no seat');
         Assert.areEqual(u.Id, approved.Decided_By__c);
-        Assert.areEqual(3, [SELECT COUNT() FROM Booked_Seat__c WHERE Is_VIP__c = TRUE]);
-        Opportunity rejected = [SELECT StageName, Lead__c, Lead__r.Interest_Type__c FROM Opportunity WHERE Id = :second];
+        Assert.areEqual(0, [SELECT COUNT() FROM Booked_Seat__c WHERE Is_VIP__c = TRUE]);
+        Opportunity rejected = [SELECT StageName, Lead__c, Lead__r.Interest_Type__c FROM Opportunity WHERE Id = :third];
         Assert.areEqual('Rejected', rejected.StageName);
-        Assert.areEqual('AI', rejected.Lead__r.Interest_Type__c, 'rejected guest becomes a lead');
-
-        Product2 e = GatherlyService.getEvent(eventId);
-        Assert.areEqual(1, e.VIP_Seats_Left__c);
+        Assert.areEqual('AI', rejected.Lead__r.Interest_Type__c, 'rejected guest stays a lead');
+        Assert.areEqual(4, GatherlyService.getEvent(eventId).VIP_Seats_Left__c);
+        Test.stopTest();
     }
 
     @IsTest
@@ -305,9 +304,9 @@ private class GatherlyServiceTest {
         Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'i@example.com'], 'lead reused, not duplicated');
         Assert.areEqual(0, [SELECT COUNT() FROM Contact WHERE Email = 'i@example.com'], 'interested guests stay leads');
 
-        // An existing customer who joins the interested list stays a contact, no lead is created
+        // An existing customer who joins the interested list still becomes a lead for this event
         GatherlyService.joinInterested(eventId, guest('Fill', 'fill@example.com'), 1);
-        Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'fill@example.com']);
+        Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'fill@example.com' AND IsConverted = FALSE], 'every guest is a lead for the event, even an existing customer');
 
         Product2 e = [SELECT Interested_Seats__c, Total_Demand__c, Overflow_Demand__c FROM Product2 WHERE Id = :eventId];
         Assert.areEqual(4, e.Interested_Seats__c);

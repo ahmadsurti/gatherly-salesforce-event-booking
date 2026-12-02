@@ -66,7 +66,7 @@ public with sharing class GatherlyApprovalController {
                 Decided_By__r.Name, Event__c, Event__r.Name, Event__r.Start__c, Event__r.Venue__r.Name,
                 Event__r.VIP_Seats_Left__c, Event__r.Reserved_VIP_Seats__c
             FROM Opportunity
-            WHERE Event__c != NULL AND (StageName = 'Requested' OR (StageName IN ('Approved', 'Rejected') AND Decided_On__c = LAST_N_DAYS:30))
+            WHERE Event__c != NULL AND (StageName = 'Requested' OR (Decided_On__c = LAST_N_DAYS:30 AND StageName IN ('Approved', 'Pending Payment', 'Confirmed', 'Rejected', 'Expired')))
             WITH SYSTEM_MODE
             ORDER BY CreatedDate
             LIMIT 500

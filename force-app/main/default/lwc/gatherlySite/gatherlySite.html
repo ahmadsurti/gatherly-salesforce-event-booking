@@ -155,6 +155,7 @@
                         <p class="seats-panel__title">{availabilityTitle}</p>
                         <span class={ev.meterClass}><span style={ev.meterStyle}></span></span>
                         <p class="seats-panel__text">{availabilityText}</p>
+                        <template lwc:if={priceLine}><p class="seats-panel__text"><strong>{priceLine}</strong></p></template>
                         <div class="tipwrap">
                             <button class="btn btn-primary btn--block" aria-describedby="cta-tip" onclick={startBooking}>{ctaLabel}</button>
                             <template lwc:if={ctaTip}><span class="tip" id="cta-tip" role="tooltip">{ctaTip}</span></template>
@@ -287,9 +288,13 @@
                             <div><dt>Where</dt><dd>{ev.venueName}, {ev.city}</dd></div>
                             <div><dt>Guest</dt><dd>{guestName} · {guest.email}</dd></div>
                             <div><dt>Seats</dt><dd class="num">{reviewSeats}</dd></div>
+                            <template lwc:if={isPaid}><div><dt>Total</dt><dd class="num">{totalLabel}</dd></div></template>
                         </dl>
+                        <template lwc:if={isPaid}>
+                            <p class="note">We hold your seats while you pay, so nobody else can take them. Your booking is confirmed once the payment goes through.</p>
+                        </template>
                         <template lwc:if={isRequestMode}>
-                            <p class="note">Public seats are gone. Our approver hands out the {event.reservedVipSeats} reserved ones, and if yours is approved we'll email your seat numbers.</p>
+                            <p class="note">Public seats are gone. Our approver reviews requests for the {event.reservedVipSeats} reserved seats. If yours is approved we'll email you a payment link, and reserved seats go to whoever pays first.</p>
                         </template>
                         <template lwc:if={isInterestMode}>
                             <p class="note">This one's full, so we can't give you a seat. Join the interested list and you'll hear first when we run it again.</p>
@@ -315,6 +320,72 @@
                 </section>
             </template>
 
+
+            <!-- ============ PAY ============ -->
+            <template lwc:if={isPay}>
+                <section class="form">
+                    <header class="form__head">
+                        <h1 class="display display--sm">{ev.name}</h1>
+                        <p class="muted">{ev.dateLabel} · {ev.timeLabel}</p>
+                    </header>
+                    <dl class="facts facts--review">
+                        <div><dt>Reference</dt><dd class="num">{payReference}</dd></div>
+                        <div><dt>Seats</dt><dd class="num">{paySeats}</dd></div>
+                        <div><dt>To pay</dt><dd class="num">{payAmount}</dd></div>
+                    </dl>
+                    <div class="paybox">
+                        <p class="eyebrow">Test payment · no money moves</p>
+                        <template lwc:if={holdOver}>
+                            <p class="note">Your seat hold has ended. If the seats are still free, paying now still confirms them.</p>
+                        </template>
+                        <template lwc:else>
+                            <p class="paybox__timer">Your seats are held for <span class="num">{holdClock}</span></p>
+                        </template>
+                        <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
+                        <div class="actions actions--start">
+                            <button class="btn btn-primary" onclick={handlePay} disabled={submitting}>{payLabel}</button>
+                            <button class="btn btn-ghost" onclick={handlePayFail} disabled={submitting}>Make the payment fail</button>
+                        </div>
+                    </div>
+                </section>
+            </template>
+
+            <!-- ============ VIP PAY LINK ============ -->
+            <template lwc:if={isPayLink}>
+                <section class="form">
+                    <header class="form__head">
+                        <p class="eyebrow">Gatherly · reserved seats</p>
+                        <h1 class="display display--sm">{ev.name}</h1>
+                        <p class="muted">{ev.dateLabel} · {ev.timeLabel} · {ev.venueName}, {ev.city}</p>
+                    </header>
+                    <template lwc:if={linkReady}>
+                        <p class="lede">Hi {linkInfo.guestName}, your request was approved. Pay to lock in {linkSeatsText}.</p>
+                        <dl class="facts facts--review">
+                            <div><dt>Seats</dt><dd class="num">{linkSeatsText}</dd></div>
+                            <div><dt>To pay</dt><dd class="num">{linkAmount}</dd></div>
+                            <div><dt>Pay by</dt><dd>{linkPayBy}</dd></div>
+                        </dl>
+                        <p class="note">Reserved seats go to whoever pays first. When you tap Pay we hold a seat for you while you pay.</p>
+                        <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
+                        <div class="actions actions--start">
+                            <button class="btn btn-primary" onclick={handleLinkPay} disabled={submitting}>Pay for my seat</button>
+                        </div>
+                    </template>
+                    <template lwc:if={linkPaid}>
+                        <p class="lede">You have already paid for these seats. Your confirmation was emailed to you.</p>
+                    </template>
+                    <template lwc:if={linkExpired}>
+                        <p class="lede">This approval has expired. Still want in? Ask again and our team will review it.</p>
+                        <div class="actions actions--start">
+                            <button class="btn btn-primary" onclick={handleRequestAgain} disabled={submitting}>Request again</button>
+                        </div>
+                    </template>
+                    <template lwc:if={linkInvalid}>
+                        <p class="lede">This payment link is not valid. Please use the link from your email.</p>
+                    </template>
+                </section>
+            </template>
+
             <!-- ============ DONE ============ -->
             <template lwc:if={isDone}>
                 <section class="done">
@@ -336,12 +407,27 @@
                                 </dl>
                             </article>
                         </div>
-                        <p class="muted done__mail">A confirmation is on its way to {guest.email}.</p>
+                        <p class="muted done__mail">A confirmation is on its way to {mailTo}.</p>
+                    </template>
+                    <template lwc:if={doneGone}>
+                        <p class="eyebrow">Interested list</p>
+                        <h1 class="display display--md">The reserved seats <span class="accent-italic">are gone.</span></h1>
+                        <p class="lede">They went to guests who paid first, and you were not charged. We have added you to the interested list, so you hear first when we run {ev.name} again.</p>
+                    </template>
+                    <template lwc:if={doneRefund}>
+                        <p class="eyebrow">Payment received · {result.reference}</p>
+                        <h1 class="display display--md">We could not <span class="accent-italic">keep your seats.</span></h1>
+                        <p class="lede">Your payment arrived after the seats were taken. We have flagged it for a refund and our team will be in touch.</p>
+                    </template>
+                    <template lwc:if={doneAgain}>
+                        <p class="eyebrow">Request sent</p>
+                        <h1 class="display display--md">We have your <span class="accent-italic">request again.</span></h1>
+                        <p class="lede">Our team will review it and email you a fresh payment link if it is approved.</p>
                     </template>
                     <template lwc:if={doneRequested}>
                         <p class="eyebrow">Request sent · {result.reference}</p>
                         <h1 class="display display--md">Request <span class="accent-italic">received.</span></h1>
-                        <p class="lede">Our approver reads every request for the reserved seats. If one is yours, we'll email {guest.email} with your seat numbers.</p>
+                        <p class="lede">Our approver reads every request for the reserved seats. If one is approved, we'll email {guest.email} a payment link, and the seat is yours once you pay.</p>
                     </template>
                     <template lwc:if={doneInterested}>
                         <p class="eyebrow">Interested list</p>

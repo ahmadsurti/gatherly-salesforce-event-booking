@@ -106,3 +106,13 @@ Sample data (written for the old Event / Registration objects, not updated for P
 ## Moving from Event / Registration to Product / Opportunity
 
 `scripts/apex/migrate-1-events-to-products.apex` copies every old Event to a Product (with a price book entry), every Registration to an Opportunity with its Opportunity Product and contact role, and re-points seats, speakers, lead links and pictures. It is meant to run once, before the code is deployed. The old `Gatherly_Event__c` and `Registration__c` objects are still in the org, unused, until the data is signed off. Opportunities keep today's created date, not the original one.
+
+## Paying for a seat (lead first, convert on payment)
+
+- **Lead first:** a guest becomes a lead for the event as soon as they finish the details step, paying or not.
+- **Pending Payment:** when they tap Pay, their seats are held (real Booked Seat rows, so nobody else can take them) for 15 minutes. The booking is a Pending Payment Opportunity and they are still only a lead.
+- **Confirmed = paid:** only when the payment arrives is the lead converted into a contact and account, and the confirmation email sent. A failed or abandoned payment frees the seats and the guest stays a lead.
+- **VIP requests:** the Approver can approve any number. Approving emails a payment link (valid 48 hours) and gives no seat. Each tap on the link holds a VIP seat if one is free; the first to pay gets it. If they are all gone the guest is added to the interested list and is not charged. An expired approval can be requested again.
+- **Late payments:** a payment that arrives after its hold ended still confirms if the seats are still free. Only if they are gone is the booking flagged **Needs Refund** (refund it in the payment gateway, then clear the box).
+- **Swappable gateway:** payments go through `GatherlyPaymentGateway`. `GatherlyFakeGateway` (a test payment screen, no money moves) is the default. To plug in Cashfree, Razorpay or any other: write a class that implements the interface, call `GatherlyCheckout.confirm(ref)` / `fail(ref)` from its webhook, and put the class name in Custom Metadata > Gatherly Setting > Default. Hold minutes and approval hours are in the same record.
+- Held seats are released whenever someone looks at an event, plus an hourly sweeper (`GatherlyHoldSweeper`). `scripts/apex/migrate-2-payment-stages.apex` brings older data in line.

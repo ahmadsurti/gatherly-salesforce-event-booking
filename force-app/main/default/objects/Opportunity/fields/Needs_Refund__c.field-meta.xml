@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Needs_Refund__c</fullName><label>Needs Refund</label><inlineHelpText>A payment arrived after the seats were gone. Refund it in the payment gateway, then clear this box.</inlineHelpText><type>Checkbox</type><defaultValue>false</defaultValue></CustomField>

@@ -149,7 +149,7 @@ public with sharing class GatherlyDashboardController {
         for (AggregateResult ar : [
             SELECT Event__r.Type_Name__c type, COUNT(Id) cnt
             FROM Opportunity
-            WHERE Lead__c != NULL
+            WHERE Lead__c != NULL AND StageName IN ('Interested', 'Rejected')
             GROUP BY Event__r.Type_Name__c
         ]) {
             TypeRow t = types.get((String) ar.get('type'));
