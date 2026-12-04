@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Other_Names__c</fullName>
+    <description>Names of the accounts merged into this one (LJ University, lj univ, and so on). Filled automatically when two accounts are merged.</description>
+    <externalId>false</externalId>
+    <label>Other Names</label>
+    <length>1000</length>
+    <trackTrending>false</trackTrending>
+    <type>LongTextArea</type>
+    <visibleLines>3</visibleLines>
+</CustomField>

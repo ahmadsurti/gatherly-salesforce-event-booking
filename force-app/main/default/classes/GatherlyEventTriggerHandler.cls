@@ -45,15 +45,16 @@ public with sharing class GatherlyEventTriggerHandler {
             if (old == null && e.Event_Owner__c == null) {
                 e.Event_Owner__c = UserInfo.getUserId();
             }
-            if (old != null && old.Total_Demand__c > 0) {
-                if (
-                    e.Venue__c != old.Venue__c ||
-                    e.Special_Requests__c != old.Special_Requests__c ||
-                    e.Reserved_VIP_Seats__c != old.Reserved_VIP_Seats__c
-                ) {
-                    e.addError(
-                        'People have already registered for this event, so the venue and VIP seat setup can no longer change.'
-                    );
+            if (old != null && old.Total_Demand__c > 0 && e.Venue__c != old.Venue__c) {
+                e.addError('People have already registered for this event, so the venue can no longer change.');
+            }
+            // VIP can be switched on, or its extra seats raised, at any time (that is the point: turn it on as the event fills).
+            // It cannot shrink below the VIP seats already given out or held for someone who is paying.
+            if (old != null) {
+                Decimal taken = (old.VIP_Seats_Given__c == null ? 0 : old.VIP_Seats_Given__c) + (old.VIP_Seats_Held__c == null ? 0 : old.VIP_Seats_Held__c);
+                Decimal extra = e.Special_Requests__c && e.Reserved_VIP_Seats__c != null ? e.Reserved_VIP_Seats__c : 0;
+                if (extra < taken) {
+                    e.addError('Extra VIP seats cannot go below the ' + taken.intValue() + ' already given out or being paid for.');
                 }
             }
             if (e.Venue__c != null && e.Start__c != null && e.End__c != null) {

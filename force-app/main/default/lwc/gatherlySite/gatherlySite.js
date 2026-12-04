@@ -1,4 +1,5 @@
 import { LightningElement } from 'lwc';
+import HERO_ART from '@salesforce/resourceUrl/GatherlyHeroArt';
 import CAPTCHA_PAGE from '@salesforce/resourceUrl/GatherlyCaptcha';
 import getEvents from '@salesforce/apex/GatherlySiteController.getEvents';
 import getEvent from '@salesforce/apex/GatherlySiteController.getEvent';
@@ -10,6 +11,9 @@ import payInfo from '@salesforce/apex/GatherlySiteController.payInfo';
 import startVipCheckout from '@salesforce/apex/GatherlySiteController.startVipCheckout';
 import requestAgain from '@salesforce/apex/GatherlySiteController.requestAgain';
 import payTest from '@salesforce/apex/GatherlySiteController.payTest';
+import gatewaySession from '@salesforce/apex/GatherlySiteController.gatewaySession';
+import paymentStatus from '@salesforce/apex/GatherlySiteController.paymentStatus';
+import RAZORPAY_PAGE from '@salesforce/resourceUrl/GatherlyRazorpay';
 import captchaSiteKey from '@salesforce/apex/GatherlySiteController.captchaSiteKey';
 import submitEnquiry from '@salesforce/apex/GatherlySiteController.submitEnquiry';
 
@@ -45,6 +49,45 @@ const avatar = (name) => 'https://api.dicebear.com/9.x/notionists/svg?background
 const people = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K+' : String(n));
 const speakerRow = (list) => list.map((p, k) => ({ key: k + '-' + p.name, name: p.name, designation: p.designation, avatar: p.photoUrl || avatar(p.name) }));
 
+const SHOW_TABS = [
+    { id: 'events', label: 'Pick an event', title: 'Events' },
+    { id: 'seat', label: 'Choose your seat', title: 'Choose your seat' },
+    { id: 'pay', label: 'Pay once', title: 'Checkout' },
+    { id: 'ticket', label: 'Show up', title: 'Your ticket' }
+];
+const DEMO_ROWS = ['A', 'B', 'C', 'D', 'E', 'F'];
+const YOURS = ['D5', 'D6'];
+const TAKEN = ['A3', 'A4', 'A7', 'B2', 'B5', 'B6', 'B9', 'C1', 'C4', 'C8', 'C9', 'D2', 'D8', 'E3', 'E4', 'E7'];
+
+/*SHOWPATH*/
+// The showcase outline for a box W x H: the top T px hold a bump B px wide (centred, corner radius br) that joins
+// the body (corner radius r) through concave curves of radius f.
+const showPath = (W, H, T, B, r = 28, br = 22, f = 26) => {
+    const x0 = (W - B) / 2;
+    const x1 = x0 + B;
+    return [
+        `M${r} ${T}`,
+        `H${x0 - f}`,
+        `A${f} ${f} 0 0 0 ${x0} ${T - f}`,
+        `V${br}`,
+        `A${br} ${br} 0 0 1 ${x0 + br} 0`,
+        `H${x1 - br}`,
+        `A${br} ${br} 0 0 1 ${x1} ${br}`,
+        `V${T - f}`,
+        `A${f} ${f} 0 0 0 ${x1 + f} ${T}`,
+        `H${W - r}`,
+        `A${r} ${r} 0 0 1 ${W} ${T + r}`,
+        `V${H - r}`,
+        `A${r} ${r} 0 0 1 ${W - r} ${H}`,
+        `H${r}`,
+        `A${r} ${r} 0 0 1 0 ${H - r}`,
+        `V${T + r}`,
+        `A${r} ${r} 0 0 1 ${r} ${T}`,
+        'Z'
+    ].join(' ');
+};
+/*END SHOWPATH*/
+
 const colorKey = (e) => (e.typeColor || 'Green').toLowerCase();
 const typeKey = (type) => (type || '').toLowerCase().replace(/[^a-z]/g, '');
 const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
@@ -78,8 +121,12 @@ export default class GatherlySite extends LightningElement {
     enqSent = false;
     enqError;
     captchaToken = '';
+    rzpOpen = false;
+    rzpSrc = RAZORPAY_PAGE;
+    rzpSession;
+    rzpFailReason = '';
     captchaSrc;
-    captchaHeight = 84;
+    captchaOpen = false; // true only while Cloudflare is not sure and needs a click
 
     connectedCallback() {
         const params = new URLSearchParams(window.location.search);
@@ -89,20 +136,56 @@ export default class GatherlySite extends LightningElement {
             this.openPayLink(payToken);
             return;
         }
+        this.startCaptcha();
         this.loadEvents().then(() => deepLink && this.openEvent(deepLink));
     }
 
-    disconnectedCallback() {
-        clearInterval(this.timer);
-        window.removeEventListener('message', this.onCaptchaMessage);
+    /** The spam check starts quietly as the site opens, so by the time someone sends the contact form it is already done. */
+    async startCaptcha() {
+        window.addEventListener('message', this.onCaptchaMessage);
+        try {
+            const key = await captchaSiteKey();
+            if (key) this.captchaSrc = `${CAPTCHA_PAGE}?k=${encodeURIComponent(key)}`;
+        } catch (e) {
+            // the form reports it when someone tries to send
+        }
     }
 
-    /** The captcha runs in its own frame (Google's script cannot run inside the site's sandbox) and reports back by message. */
+    renderedCallback() {
+        // the showcase only exists on the home page, so (re)attach whenever it appears
+        const show = this.template.querySelector('.show');
+        if (show === this.showEl) return;
+        this.showObserver?.disconnect();
+        this.showEl = show;
+        if (!show) return;
+        this.showObserver = new ResizeObserver(() => this.shapeShow());
+        this.showObserver.observe(show);
+        this.showObserver.observe(show.querySelector('.show__tabs'));
+        this.shapeShow();
+    }
+
+    /** Cut the showcase panel to its outline: rounded box with a bump for the tabs, as one exact SVG path. */
+    shapeShow() {
+        const tabs = this.showEl.querySelector('.show__tabs');
+        const W = this.showEl.offsetWidth;
+        const H = this.showEl.offsetHeight;
+        if (!W || !H) return;
+        this.showEl.style.clipPath = `path('${showPath(W, H, tabs.offsetHeight, tabs.offsetWidth)}')`;
+    }
+
+    disconnectedCallback() {
+        this.showObserver?.disconnect();
+        clearInterval(this.timer);
+        window.removeEventListener('message', this.onCaptchaMessage);
+        window.removeEventListener('message', this.onRzpMessage);
+    }
+
+    /** The check runs in its own frame (Cloudflare's script cannot run inside the site's sandbox) and reports back by message. */
     onCaptchaMessage = (evt) => {
         const d = evt.data;
         if (!d || d.source !== 'gatherly-captcha' || evt.origin !== window.location.origin) return;
         if (typeof d.token === 'string') this.captchaToken = d.token;
-        if (d.height) this.captchaHeight = d.height;
+        if (typeof d.open === 'boolean') this.captchaOpen = d.open;
     };
 
     // ------------------------------------------------------------ data
@@ -209,6 +292,98 @@ export default class GatherlySite extends LightningElement {
         return this.rows.length > 0;
     }
 
+    // ------------------------------------------------------------ hero showcase
+
+    tab = 'events';
+
+    /** The green picture reaches the CSS as a variable, so the headline chip and the showcase panel share it. */
+    get heroStyle() {
+        return `--art:url("${HERO_ART}")`;
+    }
+
+    get showTabs() {
+        return SHOW_TABS.map((t, i) => ({
+            ...t,
+            n: i + 1,
+            className: `show__tab${this.tab === t.id ? ' show__tab--on' : ''}`,
+            selected: String(this.tab === t.id)
+        }));
+    }
+
+    pickTab(evt) {
+        this.tab = evt.currentTarget.dataset.tab;
+    }
+
+    get isTabEvents() {
+        return this.tab === 'events';
+    }
+    get isTabSeat() {
+        return this.tab === 'seat';
+    }
+    get isTabPay() {
+        return this.tab === 'pay';
+    }
+    get isTabTicket() {
+        return this.tab === 'ticket';
+    }
+
+    get showTitle() {
+        return SHOW_TABS.find((t) => t.id === this.tab).title;
+    }
+
+    /** The first stat row and table use the live events, so the picture is never out of date. */
+    get showStats() {
+        const sum = (key) => this.events.reduce((total, e) => total + (e[key] || 0), 0);
+        const ready = !this.loading;
+        return [
+            { label: 'Upcoming events', value: ready ? String(this.events.length) : '-' },
+            { label: 'Seats open', value: ready ? String(sum('publicSeatsLeft')) : '-' },
+            { label: 'Attendees', value: ready ? people(sum('attendees')) : '-' }
+        ];
+    }
+
+    get showEvents() {
+        return this.events.slice(0, 4).map((e) => this.decorate(e));
+    }
+
+    get showFirstName() {
+        return this.events.length ? this.events[0].name : 'Your event';
+    }
+
+    get showFirstWhen() {
+        if (!this.events.length) return 'Date and venue on your ticket';
+        const e = this.events[0];
+        return `${shortDate.format(new Date(e.startsAt))} · ${e.venueName}, ${e.city}`;
+    }
+
+    /** A sample room for the "choose your seat" tab: row D5 and D6 are yours, the back row is VIP. */
+    get showSeatRows() {
+        return DEMO_ROWS.map((letter) => ({
+            letter,
+            seats: Array.from({ length: 10 }, (_, i) => {
+                const id = `${letter}${i + 1}`;
+                const state = letter === 'F' ? 'vip' : YOURS.includes(id) ? 'pick' : TAKEN.includes(id) ? 'taken' : 'open';
+                return { key: id, className: `sh-seat sh-seat--${state}` };
+            })
+        }));
+    }
+
+    get heroLine() {
+        const n = this.heroCount;
+        return n === undefined ? 'Upcoming events, one place to book.' : `${n} upcoming ${n === 1 ? 'event' : 'events'}, one place to book.`;
+    }
+
+    /** Nav / hero buttons: scroll to a block on the home page (going home first if we are elsewhere). */
+    jump(evt) {
+        const id = evt.currentTarget.dataset.to;
+        if (this.view !== 'list') this.goHome();
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        setTimeout(() => {
+            const el = this.template.querySelector(`[data-section="${id}"]`);
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }, 150);
+    }
+
     /** The big number in the hero card: how many events are on, once they have loaded. */
     get heroCount() {
         return this.loading ? undefined : this.events.length;
@@ -220,7 +395,7 @@ export default class GatherlySite extends LightningElement {
         let status = 'On sale';
         let statusClass = 'status';
         if (e.isFull && e.specialRequests && e.vipSeatsLeft > 0) {
-            status = 'Reserved seats open';
+            status = 'VIP seats open';
             statusClass = 'status status--hot';
         } else if (e.isFull) {
             status = 'Sold out';
@@ -277,17 +452,7 @@ export default class GatherlySite extends LightningElement {
         this.link = undefined;
         this.enqSent = false;
         this.enqError = undefined;
-        this.captchaToken = '';
-        this.captchaHeight = 84;
         this.view = 'contact';
-        window.addEventListener('message', this.onCaptchaMessage);
-        if (!this.captchaSrc) {
-            try {
-                this.captchaSrc = `${CAPTCHA_PAGE}?k=${encodeURIComponent(await captchaSiteKey())}`;
-            } catch (e) {
-                this.enqError = errorText(e);
-            }
-        }
         if (!this.events.length) {
             await this.loadEvents();
         }
@@ -322,7 +487,7 @@ export default class GatherlySite extends LightningElement {
         return this.otherEvents.length > 0;
     }
 
-    /** BOOK while public seats remain, REQUEST if VIP seats can cover the ask, else INTEREST. */
+    /** BOOK while regular seats remain; once the event is full, REQUEST if the extra VIP seats can cover the ask, else INTEREST. */
     get mode() {
         const e = this.event;
         if (!e || e.publicSeatsLeft > 0) return 'BOOK';
@@ -342,7 +507,7 @@ export default class GatherlySite extends LightningElement {
     get availabilityTitle() {
         const e = this.event;
         if (!e) return '';
-        return e.isFull ? 'Fully booked' : `${e.publicSeatsLeft} of ${e.capacity - e.reservedVipSeats} seats left`;
+        return e.isFull ? 'Fully booked' : `${e.publicSeatsLeft} of ${e.capacity} seats left`;
     }
 
     get availabilityText() {
@@ -350,11 +515,11 @@ export default class GatherlySite extends LightningElement {
         if (!e) return '';
         if (!e.isFull) {
             return e.specialRequests
-                ? `The front ${e.reservedVipSeats} seats are held for guests our team invites.`
+                ? `${e.reservedVipSeats} extra VIP seats at the back open if every seat sells out. Each one needs our team's approval.`
                 : 'You choose your exact seats in the next step.';
         }
         if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Every public seat is taken, but ${e.vipSeatsLeft} reserved seat(s) remain. Send a request and our team will review it.`;
+            return `Every regular seat is taken, but ${e.vipSeatsLeft} extra VIP seat(s) at the back remain. Send a request and our team will review it.`;
         }
         return `All ${e.capacity} seats are taken. Continue anyway and we'll put you on the interested list, so you hear first when we run it again.`;
     }
@@ -362,7 +527,7 @@ export default class GatherlySite extends LightningElement {
     get ctaLabel() {
         const e = this.event;
         if (!e || !e.isFull) return 'Choose seats';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Request a reserved seat';
+        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Request a VIP seat';
         return 'Continue anyway';
     }
 
@@ -370,7 +535,7 @@ export default class GatherlySite extends LightningElement {
     get ctaTip() {
         const e = this.event;
         if (!e || !e.isFull) return '';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Public seats are gone. Our team reviews requests for the reserved ones.';
+        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Regular seats are gone. Our team reviews requests for the extra VIP seats at the back.';
         return "Sold out, not over. We'll add you to the interested list and tell you first when it's back.";
     }
 
@@ -450,7 +615,11 @@ export default class GatherlySite extends LightningElement {
     }
 
     seatSort(a, b) {
-        return a[0] === b[0] ? Number(a.slice(1)) - Number(b.slice(1)) : a.localeCompare(b);
+        // rows run A..Z, Aa..Za, Ab..Zb: order by lap (the lowercase part), then letter, then seat number
+        const part = (s) => s.match(/^([A-Z])([a-z]?)(\d+)$/) || [s, s, '', '0'];
+        const [, la, sa, na] = part(a);
+        const [, lb, sb, nb] = part(b);
+        return sa !== sb ? sa.localeCompare(sb) : la !== lb ? la.localeCompare(lb) : Number(na) - Number(nb);
     }
 
     get seatSummary() {
@@ -483,10 +652,10 @@ export default class GatherlySite extends LightningElement {
     get requestHint() {
         const e = this.event;
         if (this.isRequestMode) {
-            return `${e.vipSeatsLeft} reserved seat(s) left. If approved, we email you a payment link, and the seat is yours once you pay.`;
+            return `${e.vipSeatsLeft} VIP seat(s) left at the back. If approved, we email you a payment link, and the seat is yours once you pay.`;
         }
         if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Only ${e.vipSeatsLeft} reserved seat(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the interested list instead.`;
+            return `Only ${e.vipSeatsLeft} VIP seat(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the interested list instead.`;
         }
         return "There are no seats left, so you'll join the interested list.";
     }
@@ -605,8 +774,19 @@ export default class GatherlySite extends LightningElement {
         if (this.enqErrors[field]) this.enqErrors = { ...this.enqErrors, [field]: undefined };
     }
 
-    get captchaStyle() {
-        return `width:100%;max-width:340px;height:${this.captchaHeight}px;border:0;display:block;`;
+    /** Tiny and invisible while Cloudflare is sure; a small box in the middle of the screen only if it needs a click. */
+    get captchaClass() {
+        return `captcha${this.captchaOpen && this.isContact ? ' captcha--open' : ''}`;
+    }
+    get captchaBackdropClass() {
+        return `captcha-backdrop${this.captchaOpen && this.isContact ? ' captcha-backdrop--open' : ''}`;
+    }
+
+    /** The answer normally arrives long before the form is sent; if not, wait a few seconds for it. */
+    async waitForCaptcha() {
+        for (let i = 0; i < 20 && !this.captchaToken && this.captchaSrc !== undefined; i++) {
+            await new Promise((resolve) => setTimeout(resolve, 500)); // eslint-disable-line @lwc/lwc/no-async-operation
+        }
     }
 
     resetCaptcha() {
@@ -624,12 +804,13 @@ export default class GatherlySite extends LightningElement {
         if (!EMAIL.test(g.email.trim())) errors.email = 'Enter a valid email, like name@company.com.';
         this.enqErrors = errors;
         if (Object.keys(errors).length) return;
-        if (!this.captchaToken) {
-            this.enqError = 'Please tick "I\'m not a robot" first.';
-            return;
-        }
         this.submitting = true;
         try {
+            await this.waitForCaptcha();
+            if (!this.captchaToken) {
+                this.enqError = "We couldn't confirm you're human yet. Please wait a moment and try again, or reload the page.";
+                return;
+            }
             await submitEnquiry({
                 guest: { firstName: g.firstName.trim(), lastName: g.lastName.trim(), email: g.email.trim(), phone: g.phone.trim(), company: g.company.trim() },
                 eventId: g.eventId || null,
@@ -692,11 +873,87 @@ export default class GatherlySite extends LightningElement {
         await this.finishPayment(false);
     }
 
+    get isFakePay() {
+        return this.checkout?.session?.mode === 'FAKE';
+    }
+
+    /** A real gateway: create its order, then open its payment window in a full-screen frame (it cannot run inside the site's sandbox). */
+    async handleGatewayPay() {
+        this.submitting = true;
+        this.formError = undefined;
+        try {
+            this.rzpSession = await gatewaySession({ ref: this.checkout.session.ref });
+            this.rzpFailReason = '';
+            window.addEventListener('message', this.onRzpMessage);
+            this.rzpOpen = true;
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    onRzpMessage = async (evt) => {
+        const d = evt.data;
+        if (!d || d.source !== 'gatherly-razorpay' || evt.origin !== window.location.origin) return;
+        if (d.ready) {
+            const frame = this.template.querySelector('.rzp');
+            if (frame && frame.contentWindow) frame.contentWindow.postMessage({ init: this.rzpSession }, window.location.origin);
+        } else if (d.paid) {
+            this.closeRzp();
+            await this.waitForConfirmation();
+        } else if (d.failed) {
+            this.rzpFailReason = d.reason || 'The payment did not go through.';
+        } else if (d.dismissed || d.error) {
+            this.closeRzp();
+            this.formError = d.error || (this.rzpFailReason ? `${this.rzpFailReason} Your seats are still held, so you can try again.` : undefined);
+        }
+    };
+
+    /**
+     * The payment window said "paid", but the browser's word confirms nothing: Razorpay's signed webhook does. Ask the server every
+     * 2 seconds (up to a minute) until the booking is confirmed.
+     */
+    async waitForConfirmation() {
+        this.submitting = true;
+        this.formError = undefined;
+        try {
+            for (let i = 0; i < 30; i++) {
+                const res = await paymentStatus({ ref: this.checkout.session.ref });
+                if (res.status === 'Confirmed' || res.status === 'NeedsRefund') { // anything else (even Expired: the hold may have lapsed) means the webhook has not arrived yet
+                    await this.afterPayment(res);
+                    return;
+                }
+                await new Promise((resolve) => setTimeout(resolve, 2000));
+            }
+            this.formError =
+                "We haven't heard back from Razorpay yet. If your payment went through, your booking will be confirmed and emailed to you in a minute or two, so there's no need to pay again.";
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    closeRzp() {
+        this.rzpOpen = false;
+        window.removeEventListener('message', this.onRzpMessage);
+    }
+
     async finishPayment(success) {
         this.submitting = true;
         this.formError = undefined;
         try {
-            const res = await payTest({ ref: this.checkout.session.ref, success });
+            await this.afterPayment(await payTest({ ref: this.checkout.session.ref, success }));
+        } catch (e) {
+            this.formError = errorText(e);
+        } finally {
+            this.submitting = false;
+        }
+    }
+
+    async afterPayment(res) {
+        {
             clearInterval(this.timer);
             if (res.status === 'Confirmed') {
                 this.result = res;
@@ -719,10 +976,6 @@ export default class GatherlySite extends LightningElement {
                 this.formError = 'The payment did not go through, so your seats were released. You can try again.';
             }
             this.scrollTop();
-        } catch (e) {
-            this.formError = errorText(e);
-        } finally {
-            this.submitting = false;
         }
     }
 
@@ -766,7 +1019,7 @@ export default class GatherlySite extends LightningElement {
     }
     get linkSeatsText() {
         const n = this.linkInfo.seats;
-        return `${n} reserved seat${n > 1 ? 's' : ''}`;
+        return `${n} VIP seat${n > 1 ? 's' : ''}`;
     }
     get linkPayBy() {
         return this.linkInfo.payBy ? `${longDate.format(new Date(this.linkInfo.payBy))}, ${timeFmt.format(new Date(this.linkInfo.payBy))}` : '';

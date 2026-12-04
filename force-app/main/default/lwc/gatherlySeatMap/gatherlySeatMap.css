@@ -126,3 +126,8 @@
     font: 600 14px var(--sans);
     color: var(--warn-ink);
 }
+
+/* the extra VIP rows start after a gap, like a balcony at the back */
+.row--vip-start {
+    margin-top: 14px;
+}

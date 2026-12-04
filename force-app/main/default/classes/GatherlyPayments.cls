@@ -24,6 +24,17 @@ public without sharing class GatherlyPayments {
         public Decimal amount;
         @AuraEnabled
         public Datetime expiresAt;
+        // Razorpay-style checkout (mode RAZORPAY): what its payment window needs
+        @AuraEnabled
+        public String keyId;
+        @AuraEnabled
+        public String description;
+        @AuraEnabled
+        public String guestName;
+        @AuraEnabled
+        public String guestEmail;
+        @AuraEnabled
+        public String guestPhone;
     }
 
     private static Gatherly_Settings__mdt cached;
@@ -45,8 +56,11 @@ public without sharing class GatherlyPayments {
         return d == null ? 48 : d.intValue();
     }
 
+    @TestVisible
+    private static String gatewayOverride; // tests choose the gateway without touching the settings record
+
     public static GatherlyPaymentGateway gateway() {
-        String name = settings()?.Payment_Gateway__c;
+        String name = gatewayOverride != null ? gatewayOverride : settings()?.Payment_Gateway__c;
         Type t = Type.forName(String.isBlank(name) ? 'GatherlyFakeGateway' : name);
         if (t == null) {
             throw new GatherlyService.GatherlyException('The payment gateway "' + name + '" does not exist.');

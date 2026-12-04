@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Last_Enquiry_At__c</fullName>
+    <description>When this person last sent the website contact form. Setting it is what triggers the "we got your message" email.</description>
+    <externalId>false</externalId>
+    <label>Last Enquiry At</label>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>DateTime</type>
+</CustomField>

@@ -146,6 +146,16 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** Real gateway: the guest tapped Pay. Returns what the payment window needs. */
+    @AuraEnabled
+    public static GatherlyPayments.Session gatewaySession(String ref) {
+        try {
+            return GatherlyCheckout.gatewaySession(ref);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
     // ---- contact form (Web-to-Lead) with a captcha
 
     @AuraEnabled

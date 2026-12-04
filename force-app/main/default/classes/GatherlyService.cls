@@ -49,13 +49,21 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- seat layout
 
+    public static final Integer MAX_ROWS = 702; // A-Z, then Aa-Za, Ab-Zb ... Az-Zz
+
+    /** Row names: A ... Z, then Aa, Ba ... Za, then Ab, Bb ... (the lowercase letter counts the laps). */
+    public static String rowLabel(Integer r) {
+        String letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+        String base = letters.substring(Math.mod(r, 26), Math.mod(r, 26) + 1);
+        return r < 26 ? base : base + letters.substring(r / 26 - 1, r / 26).toLowerCase();
+    }
+
     /** Row-major seat labels: A1, A2 ... B1, B2 ... */
     public static List<String> allSeats(Integer rows, Integer perRow) {
         List<String> seats = new List<String>();
-        String letters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
         for (Integer r = 0; r < rows; r++) {
             for (Integer s = 1; s <= perRow; s++) {
-                seats.add(letters.substring(r, r + 1) + s);
+                seats.add(rowLabel(r) + s);
             }
         }
         return seats;
@@ -65,15 +73,19 @@ public without sharing class GatherlyService {
         return allSeats(Integer.valueOf(e.Venue__r.Rows__c), Integer.valueOf(e.Venue__r.Seats_Per_Row__c));
     }
 
-    /** Reserved VIP seats are the front seats of the venue (A1, A2 ...). */
+    /**
+     * Extra VIP seats sit BEHIND the last venue row: the rows carry on from the venue's last row, and after Z come Aa, Ba ... (a 10-row venue with 12 extra
+     * seats and 10 seats per row gets K1-K10 and L1-L2). They are on top of the venue capacity, never taken from it.
+     */
     public static List<String> vipSeats(Product2 e) {
         List<String> vip = new List<String>();
         if (!e.Special_Requests__c || e.Reserved_VIP_Seats__c == null) {
             return vip;
         }
-        List<String> seats = allSeats(e);
-        for (Integer i = 0; i < Math.min(Integer.valueOf(e.Reserved_VIP_Seats__c), seats.size()); i++) {
-            vip.add(seats[i]);
+        Integer rows = Integer.valueOf(e.Venue__r.Rows__c);
+        Integer perRow = Integer.valueOf(e.Venue__r.Seats_Per_Row__c);
+        for (Integer i = 0; i < Integer.valueOf(e.Reserved_VIP_Seats__c) && rows + i / perRow < MAX_ROWS; i++) {
+            vip.add(rowLabel(rows + i / perRow) + (Math.mod(i, perRow) + 1));
         }
         return vip;
     }
@@ -210,7 +222,7 @@ public without sharing class GatherlyService {
         if (e.Public_Seats_Left__c >= seats) {
             return 'BOOK';
         }
-        if (e.Special_Requests__c && e.VIP_Seats_Left__c >= seats) {
+        if (e.Special_Requests__c && e.Public_Seats_Left__c <= 0 && e.VIP_Seats_Left__c >= seats) { // VIP seats open only once the event is full
             return 'REQUEST';
         }
         return 'INTEREST';
@@ -252,11 +264,11 @@ public without sharing class GatherlyService {
         Set<String> taken = takenSeats(e.Id);
         List<String> unavailable = new List<String>();
         for (String s : wanted) {
+            if (vip.contains(s)) {
+                throw new GatherlyException('Seat ' + s + ' is a VIP seat. VIP seats are only given out once an Approver says yes.');
+            }
             if (!layout.contains(s)) {
                 throw new GatherlyException('Seat ' + s + ' does not exist at this venue.');
-            }
-            if (vip.contains(s)) {
-                throw new GatherlyException('Seat ' + s + ' is reserved for VIP guests.');
             }
             if (taken.contains(s)) {
                 unavailable.add(s);
@@ -280,8 +292,8 @@ public without sharing class GatherlyService {
         assertOpen(e);
         if (optionFor(e, seats) != 'REQUEST') {
             throw new GatherlyException(
-                e.Public_Seats_Left__c >= seats
-                    ? 'Seats are still available - you can book them directly.'
+                e.Public_Seats_Left__c > 0
+                    ? 'Seats are still available - you can book them directly. VIP seats open only once every regular seat is taken.'
                     : 'There are not enough VIP seats left for this request.'
             );
         }
@@ -386,19 +398,13 @@ public without sharing class GatherlyService {
     }
 
     /**
-     * Paying guest: reuse the Contact (or create Account + Contact). The lead for THIS event is converted
-     * into it, so the same person's leads for other events stay open.
+     * Paying guest: every paid event gets its OWN Account and Contact (founder's rule: nothing is reused between events).
+     * The lead for THIS event is converted into them, so the same person's leads for other events stay open. Duplicate rules
+     * only warn; the event organizer merges duplicates by hand (Potential Duplicates panel).
      */
     public static Id findOrCreateContact(Guest g, Id ownerId, Id eventId) {
         Lead lead = openLeadFor(g.email, eventId);
-        List<Contact> existing = [SELECT Id, AccountId FROM Contact WHERE Email = :g.email WITH SYSTEM_MODE ORDER BY CreatedDate LIMIT 1];
-        if (!existing.isEmpty()) {
-            if (lead != null && existing[0].AccountId != null) {
-                convertLead(lead.Id, existing[0].AccountId, ownerId, existing[0].Id);
-            }
-            return existing[0].Id;
-        }
-        Account acc = findOrCreateAccount(g, ownerId);
+        Account acc = newAccount(g, ownerId);
         if (lead != null) {
             Id converted = convertLead(lead.Id, acc.Id, ownerId, null);
             if (converted != null) {
@@ -446,12 +452,8 @@ public without sharing class GatherlyService {
         }
     }
 
-    private static Account findOrCreateAccount(Guest g, Id ownerId) {
+    private static Account newAccount(Guest g, Id ownerId) {
         String name = g.company != null ? g.company : (g.firstName + ' ' + g.lastName);
-        List<Account> accs = [SELECT Id FROM Account WHERE Name = :name WITH SYSTEM_MODE ORDER BY CreatedDate LIMIT 1];
-        if (!accs.isEmpty()) {
-            return accs[0];
-        }
         Account a = new Account(Name = name, OwnerId = ownerId);
         saveAllowingDuplicates(a);
         return a;

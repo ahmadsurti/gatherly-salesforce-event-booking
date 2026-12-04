@@ -1,7 +1,7 @@
 /**
- * Checks a reCAPTCHA answer with Google. The secret key is never in the repo: it lives in the Gatherly Secret custom metadata
- * record "Captcha" (Setup > Custom Metadata Types > Gatherly Secret > Manage Records). The public site key is in Gatherly Setting.
- * No secret configured = nothing passes, so the form fails closed.
+ * Checks a Cloudflare Turnstile answer with Cloudflare. The secret key is never in the repo: it lives in the Gatherly Secret custom
+ * metadata record "Captcha" (Setup > Custom Metadata Types > Gatherly Secret > Manage Records). The public site key is in Gatherly
+ * Setting. No secret configured = nothing passes, so the form fails closed.
  */
 public without sharing class GatherlyCaptcha {
     @TestVisible
@@ -20,7 +20,7 @@ public without sharing class GatherlyCaptcha {
             return false;
         }
         HttpRequest req = new HttpRequest();
-        req.setEndpoint('https://www.google.com/recaptcha/api/siteverify');
+        req.setEndpoint('https://challenges.cloudflare.com/turnstile/v0/siteverify');
         req.setMethod('POST');
         req.setHeader('Content-Type', 'application/x-www-form-urlencoded');
         req.setBody('secret=' + EncodingUtil.urlEncode(secret, 'UTF-8') + '&response=' + EncodingUtil.urlEncode(token, 'UTF-8'));

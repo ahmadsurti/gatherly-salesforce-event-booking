@@ -2,8 +2,14 @@ import { LightningElement, api } from 'lwc';
 
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
+/** Row names: A ... Z, then Aa, Ba ... Za, then Ab, Bb ... (same rule as GatherlyService.rowLabel). */
+function rowLabel(r) {
+    const base = LETTERS[r % 26];
+    return r < 26 ? base : base + LETTERS[Math.floor(r / 26) - 1].toLowerCase();
+}
+
 /**
- * Visual seat grid. Row A is closest to the stage; reserved VIP seats are the front seats.
+ * Visual seat grid. Row A is closest to the stage. Extra VIP seats are in the BACK rows, after the venue's last row (vipSeats lists them).
  * Fires `seatchange` with { selected: [...] } when the guest picks or drops a seat.
  */
 export default class GatherlySeatMap extends LightningElement {
@@ -34,7 +40,7 @@ export default class GatherlySeatMap extends LightningElement {
         const owners = this.seatOwners || {};
         const out = [];
         for (let r = 0; r < this.rows; r++) {
-            const letter = LETTERS[r];
+            const letter = rowLabel(r);
             const seats = [];
             for (let s = 1; s <= this.seatsPerRow; s++) {
                 const label = letter + s;
@@ -63,7 +69,30 @@ export default class GatherlySeatMap extends LightningElement {
                     className: `seat seat--${state}${canClick ? ' seat--clickable' : ''}${aisle ? ' seat--aisle' : ''}`
                 });
             }
-            out.push({ letter, seats });
+            out.push({ letter, seats, className: 'row' });
+        }
+        // extra VIP rows at the back: group the VIP labels (K1, K2 ... L1) by their row letter
+        const extra = new Map();
+        for (const label of this.vipSeats || []) {
+            const letter = label.match(/^[A-Za-z]+/)[0];
+            if (!extra.has(letter)) extra.set(letter, []);
+            extra.get(letter).push(label);
+        }
+        let first = true;
+        for (const [letter, labels] of extra) {
+            const seats = labels.map((label) => {
+                const isTaken = taken.has(label);
+                const state = isTaken ? 'vip-taken' : 'vip';
+                const aisle = this.seatsPerRow >= 8 && Number(label.match(/\d+$/)[0]) === Math.ceil(this.seatsPerRow / 2);
+                return {
+                    label,
+                    title: isTaken ? owners[label] ? `${label}: ${owners[label]}` : `Seat ${label} - VIP, taken` : `Seat ${label} - VIP, opens when every normal seat is taken (needs approval)`,
+                    disabled: true,
+                    className: `seat seat--${state}${aisle ? ' seat--aisle' : ''}`
+                };
+            });
+            out.push({ letter, seats, vipStart: first, className: first ? 'row row--vip-start' : 'row' });
+            first = false;
         }
         return out;
     }

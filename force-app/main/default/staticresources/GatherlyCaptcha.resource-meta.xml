@@ -2,5 +2,5 @@
 <StaticResource xmlns="http://soap.sforce.com/2006/04/metadata">
     <cacheControl>Public</cacheControl>
     <contentType>text/html</contentType>
-    <description>Hosts the reCAPTCHA checkbox in its own frame for the contact form.</description>
+    <description>Hosts the Cloudflare Turnstile check in its own frame for the contact form.</description>
 </StaticResource>

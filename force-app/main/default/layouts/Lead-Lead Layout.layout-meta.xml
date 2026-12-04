@@ -164,6 +164,25 @@
         <style>CustomLinks</style>
     </layoutSections>
     <layoutSections><customLabel>true</customLabel><detailHeading>true</detailHeading><editHeading>true</editHeading><label>Gatherly</label><layoutColumns><layoutItems><behavior>Edit</behavior><field>Interest_Type__c</field></layoutItems><layoutItems><behavior>Edit</behavior><field>Event_Interest__c</field></layoutItems><layoutItems><behavior>Edit</behavior><field>Invite_Product__c</field></layoutItems></layoutColumns><layoutColumns><layoutItems><behavior>Readonly</behavior><field>Invite_Event_Date__c</field></layoutItems><layoutItems><behavior>Readonly</behavior><field>Invite_Event_Venue__c</field></layoutItems></layoutColumns><style>TwoColumnsTopToBottom</style></layoutSections>
+    <layoutSections>
+        <customLabel>true</customLabel>
+        <detailHeading>true</detailHeading>
+        <editHeading>true</editHeading>
+        <label>Merged Records</label>
+        <layoutColumns>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Other_Emails__c</field>
+            </layoutItems>
+        </layoutColumns>
+        <layoutColumns>
+            <layoutItems>
+                <behavior>Edit</behavior>
+                <field>Other_Phones__c</field>
+            </layoutItems>
+        </layoutColumns>
+        <style>TwoColumnsTopToBottom</style>
+    </layoutSections>
     <platformActionList>
         <actionListContext>Record</actionListContext>
         <platformActionListItems>

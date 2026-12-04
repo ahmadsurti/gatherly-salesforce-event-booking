@@ -1,6 +1,6 @@
 @IsTest
 private class GatherlyServiceTest {
-    // Venue: 2 rows x 5 seats = 10. VIP event reserves 4 (A1-A4), leaving 6 public seats.
+    // Venue: 2 rows x 5 seats = 10. The VIP event adds 4 EXTRA VIP seats at the back (C1-C4), on top of the 10.
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Test Hall', City__c = 'Ahmedabad', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -47,8 +47,16 @@ private class GatherlyServiceTest {
     static void seatLayoutAndVipSeats() {
         Assert.areEqual(new List<String>{ 'A1', 'A2', 'B1', 'B2' }, GatherlyService.allSeats(2, 2));
         Product2 e = GatherlyService.getEvent(ev('AI Night').Id);
-        Assert.areEqual(new List<String>{ 'A1', 'A2', 'A3', 'A4' }, GatherlyService.vipSeats(e));
-        Assert.areEqual(6, e.Public_Capacity__c);
+        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3', 'C4' }, GatherlyService.vipSeats(e), 'extra seats are the rows behind the last venue row');
+        Assert.areEqual(10, e.Public_Capacity__c, 'VIP seats are extra: they never take seats from the normal capacity');
+        e.Reserved_VIP_Seats__c = 7; // 5 per row: C1-C5 then D1-D2
+        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3', 'C4', 'C5', 'D1', 'D2' }, GatherlyService.vipSeats(e));
+        Assert.areEqual(new List<String>{ 'A', 'Z', 'Aa', 'Ba', 'Za', 'Ab' }, new List<String>{
+            GatherlyService.rowLabel(0), GatherlyService.rowLabel(25), GatherlyService.rowLabel(26), GatherlyService.rowLabel(27), GatherlyService.rowLabel(51), GatherlyService.rowLabel(52)
+        });
+        e.Venue__r.Rows__c = 25; // back rows start at Z and carry on past it: Z1-Z5, Aa1-Aa5, Ba1-Ba2
+        e.Reserved_VIP_Seats__c = 12;
+        Assert.areEqual(new List<String>{ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Aa1', 'Aa2', 'Aa3', 'Aa4', 'Aa5', 'Ba1', 'Ba2' }, GatherlyService.vipSeats(e));
     }
 
     @IsTest
@@ -63,10 +71,10 @@ private class GatherlyServiceTest {
         Assert.areEqual('B1, B2', reg.Seat_Labels__c);
         Assert.areEqual(2, [SELECT Seats_Booked__c FROM Product2 WHERE Id = :eventId].Seats_Booked__c);
 
-        // Second booking with the same email reuses the contact - no duplicates
+        // Second booking with the same email: every booking gets its own contact and account (duplicates are merged by hand)
         GatherlyService.bookSeats(eventId, guest('Asha', 'asha@example.com'), new List<String>{ 'A1' });
-        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'asha@example.com']);
-        Assert.areEqual(1, [SELECT COUNT() FROM Account WHERE Name = 'Acme']);
+        Assert.areEqual(2, [SELECT COUNT() FROM Contact WHERE Email = 'asha@example.com']);
+        Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name = 'Acme']);
     }
 
     @IsTest
@@ -100,7 +108,7 @@ private class GatherlyServiceTest {
     static void bookingRulesAreEnforced() {
         Id vipEvent = ev('AI Night').Id;
         Map<String, List<String>> cases = new Map<String, List<String>>{
-            'reserved for VIP' => new List<String>{ 'A1' },
+            'is a VIP seat' => new List<String>{ 'C1' },
             'does not exist' => new List<String>{ 'Z9' },
             'between 1 and' => new List<String>(),
             'selected twice' => new List<String>{ 'B1', 'B1' }
@@ -148,7 +156,7 @@ private class GatherlyServiceTest {
     }
 
     static void fillPublicSeats(Id eventId) {
-        GatherlyService.bookSeats(eventId, guest('Fill', 'fill@example.com'), new List<String>{ 'A5', 'B1', 'B2', 'B3', 'B4', 'B5' });
+        GatherlyService.bookSeats(eventId, guest('Fill', 'fill@example.com'), new List<String>{ 'A1', 'A2', 'A3', 'A4', 'A5', 'B1', 'B2', 'B3', 'B4', 'B5' });
     }
 
     @IsTest
@@ -341,10 +349,11 @@ private class GatherlyServiceTest {
         Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE AND Event_Interest__c = :ai.Id], 'the other event lead stays open');
         Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
 
-        // She is a contact now: booking the AI event converts her AI lead into the SAME contact
+        // Booking the AI event converts her AI lead into a NEW contact and account: nothing is shared between events
         GatherlyService.bookSeats(ai.Id, g, new List<String>{ 'B1' });
         Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'mia@example.com' AND IsConverted = FALSE]);
-        Assert.areEqual(1, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
+        Assert.areEqual(2, [SELECT COUNT() FROM Contact WHERE Email = 'mia@example.com']);
+        Assert.areEqual(2, [SELECT COUNT() FROM Account WHERE Name = 'Acme']);
     }
 
     @IsTest
@@ -442,7 +451,10 @@ private class GatherlyServiceTest {
         Assert.isTrue(overlap.getErrors()[0].getMessage().contains('already booked'));
 
         GatherlyService.bookSeats(e.Id, guest('A', 'a@example.com'), new List<String>{ 'B1' });
-        e.Reserved_VIP_Seats__c = 2;
+        e.Reserved_VIP_Seats__c = 6; // VIP approvals can be raised (or switched on) while the event fills
+        Assert.isTrue(Database.update(e, false).isSuccess());
+        update new Product2(Id = e.Id, VIP_Seats_Given__c = 3);
+        e.Reserved_VIP_Seats__c = 2; // but never below the VIP seats already given out
         Assert.isFalse(Database.update(e, false).isSuccess());
         v.Rows__c = 3;
         Assert.isFalse(Database.update(v, false).isSuccess());
@@ -457,7 +469,7 @@ private class GatherlyServiceTest {
         GatherlyEventView detail = GatherlySiteController.getEvent(eventId);
         Assert.areEqual(new List<String>{ 'B1' }, detail.takenSeats);
         Assert.areEqual(4, detail.vipSeats.size());
-        Assert.areEqual(5, detail.publicSeatsLeft);
+        Assert.areEqual(9, detail.publicSeatsLeft);
 
         Assert.areEqual('Confirmed', GatherlySiteController.book(eventId, guest('B', 'b@example.com'), new List<String>{ 'B2' }).status);
         AuraHandledException err;

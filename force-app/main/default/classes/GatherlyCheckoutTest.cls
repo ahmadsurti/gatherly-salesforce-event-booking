@@ -1,6 +1,10 @@
 @IsTest
 private class GatherlyCheckoutTest {
-    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 per seat. AI Night: VIP A1-A4 (900 each), the 6 other seats are public (500).
+    static {
+        GatherlyPayments.gatewayOverride = 'GatherlyFakeGateway'; // these tests use the test gateway whatever the org's setting is
+    }
+
+    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 per seat. AI Night: 4 extra VIP seats at the back, C1-C4 (900 each), on top of the 10 public seats (500).
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Pay Hall', City__c = 'Ahmedabad', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -168,7 +172,7 @@ private class GatherlyCheckoutTest {
     }
 
     static void fillPublicSeats(Id eventId) {
-        GatherlyService.bookSeats(eventId, guest('Fill', 'fill@example.com'), seats('A5,B1,B2,B3,B4,B5'));
+        GatherlyService.bookSeats(eventId, guest('Fill', 'fill@example.com'), seats('A1,A2,A3,A4,A5,B1,B2,B3,B4,B5'));
     }
 
     @IsTest
@@ -184,8 +188,8 @@ private class GatherlyCheckoutTest {
         GatherlyCheckout.Checkout cb = GatherlyCheckout.startVipPayment(tb);
         Assert.areEqual('PAY', ca.state);
         Assert.areEqual(1800, ca.session.amount, '2 x 900');
-        Assert.areEqual(new List<String>{ 'A1', 'A2' }, ca.result.seats);
-        Assert.areEqual(new List<String>{ 'A3', 'A4' }, cb.result.seats);
+        Assert.areEqual(new List<String>{ 'C1', 'C2' }, ca.result.seats);
+        Assert.areEqual(new List<String>{ 'C3', 'C4' }, cb.result.seats);
 
         GatherlyCheckout.Checkout cc = GatherlyCheckout.startVipPayment(tc);
         Assert.areEqual('GONE', cc.state, 'the third guest is too late: no payment is taken');
@@ -218,7 +222,7 @@ private class GatherlyCheckoutTest {
         Assert.areEqual('Approved', [SELECT StageName FROM Opportunity WHERE Pay_Token__c = :tb].StageName);
         GatherlyCheckout.Checkout again = GatherlyCheckout.startVipPayment(tb);
         Assert.areEqual('PAY', again.state);
-        Assert.areEqual(new List<String>{ 'A3', 'A4' }, again.result.seats);
+        Assert.areEqual(new List<String>{ 'C3', 'C4' }, again.result.seats);
         Test.stopTest();
     }
 
@@ -250,9 +254,12 @@ private class GatherlyCheckoutTest {
 
     @IsTest
     static void paymentsGoThroughTheSwappableGateway() {
-        Assert.isTrue(GatherlyPayments.gateway() instanceof GatherlyFakeGateway, 'the test gateway is the default');
+        Assert.isTrue(GatherlyPayments.gateway() instanceof GatherlyFakeGateway);
         Assert.isTrue(GatherlyPayments.isTestGateway());
-        Assert.areEqual(15, GatherlyPayments.holdMinutes());
+        GatherlyPayments.gatewayOverride = 'GatherlyRazorpayGateway'; // the gateway is chosen by class name in the settings
+        Assert.isTrue(GatherlyPayments.gateway() instanceof GatherlyRazorpayGateway);
+        Assert.isFalse(GatherlyPayments.isTestGateway());
+        Assert.areEqual(7, GatherlyPayments.holdMinutes());
         Assert.areEqual(48, GatherlyPayments.approvalHours());
     }
 }

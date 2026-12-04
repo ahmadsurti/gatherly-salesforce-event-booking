@@ -124,7 +124,7 @@ public with sharing class GatherlyDashboardController {
             r.interested = n(e.Interested_Seats__c);
             r.demand = n(e.Total_Demand__c);
             r.overflow = n(e.Overflow_Demand__c);
-            r.fillPct = pct(r.booked + r.vip, r.capacity);
+            r.fillPct = pct(r.booked, r.capacity); // extra VIP seats sit on top of capacity, so they are not part of the fill
             r.demandPct = pct(r.demand, r.capacity);
             advise(r, now);
             d.events.add(r);
@@ -133,7 +133,7 @@ public with sharing class GatherlyDashboardController {
                 d.upcomingEvents++;
                 d.pendingRequests += n(e.Pending_Requests__c);
             }
-            d.seatsFilled += r.booked + r.vip;
+            d.seatsFilled += r.booked;
             d.capacity += r.capacity;
             d.demand += r.demand;
             d.overflow += r.overflow;
@@ -142,7 +142,7 @@ public with sharing class GatherlyDashboardController {
             if (t != null) {
                 t.events++;
                 t.capacity += r.capacity;
-                t.filled += r.booked + r.vip;
+                t.filled += r.booked;
                 t.demand += r.demand;
             }
         }

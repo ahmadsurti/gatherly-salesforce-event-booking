@@ -6,7 +6,7 @@ private class GatherlyEnquiryTest {
             this.ok = ok;
         }
         public HttpResponse respond(HttpRequest req) {
-            Assert.areEqual('https://www.google.com/recaptcha/api/siteverify', req.getEndpoint());
+            Assert.areEqual('https://challenges.cloudflare.com/turnstile/v0/siteverify', req.getEndpoint());
             HttpResponse res = new HttpResponse();
             res.setStatusCode(200);
             res.setBody('{"success": ' + ok + '}');
@@ -43,7 +43,7 @@ private class GatherlyEnquiryTest {
 
     @IsTest
     static void aSecretIsRequiredSoTheFormFailsClosedUntilItIsSet() {
-        // no "Captcha" secret record exists in the test org
+        GatherlyCaptcha.secretOverride = ''; // as if no "Captcha" secret record were set (the real org has one)
         Exception err;
         try {
             GatherlyEnquiry.submitForm(guest('a@example.com'), null, 'hi', 'token', null);
@@ -55,7 +55,7 @@ private class GatherlyEnquiryTest {
     }
 
     @IsTest
-    static void googleDecidesAndAFailedCaptchaCreatesNoLead() {
+    static void cloudflareDecidesAndAFailedCheckCreatesNoLead() {
         GatherlyCaptcha.secretOverride = 'test-secret';
         Test.setMock(HttpCalloutMock.class, new CaptchaMock(false));
         Exception err;
@@ -64,7 +64,7 @@ private class GatherlyEnquiryTest {
         } catch (GatherlyService.GatherlyException ex) {
             err = ex;
         }
-        Assert.isTrue(err.getMessage().contains('not a robot'), err?.getMessage());
+        Assert.isTrue(err.getMessage().contains('human'), err?.getMessage());
         Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE Email = 'no@example.com']);
 
         Test.setMock(HttpCalloutMock.class, new CaptchaMock(true));
@@ -72,6 +72,7 @@ private class GatherlyEnquiryTest {
         Assert.isFalse(GatherlyCaptcha.verify(''), 'no token, no pass');
         GatherlyEnquiry.submitForm(guest('ok@example.com'), null, 'hello', 'good-token', null);
         Assert.areEqual(1, [SELECT COUNT() FROM Lead WHERE Email = 'ok@example.com']);
+        Assert.isNotNull([SELECT Last_Enquiry_At__c FROM Lead WHERE Email = 'ok@example.com'].Last_Enquiry_At__c, 'marked, so the thank-you email goes out');
     }
 
     @IsTest

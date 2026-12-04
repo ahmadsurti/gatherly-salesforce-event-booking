@@ -13,10 +13,11 @@ public without sharing class GatherlyEnquiry {
         }
         GatherlyService.Guest g = GatherlyService.clean(guest);
         if (!GatherlyCaptcha.verify(captchaToken)) {
-            throw new GatherlyService.GatherlyException('Please tick "I am not a robot" and try again.');
+            throw new GatherlyService.GatherlyException('We could not confirm you are human. Please try again.');
         }
         String note = String.isBlank(message) ? null : 'Website message: ' + message.trim();
-        leadFor(g, eventId, note, 'Web');
+        Id leadId = leadFor(g, eventId, note, 'Web');
+        update as system new Lead(Id = leadId, Last_Enquiry_At__c = System.now()); // starts the "we got your message" email (flow)
     }
 
     /** Shared by the form and the email handler. Returns the lead Id. */

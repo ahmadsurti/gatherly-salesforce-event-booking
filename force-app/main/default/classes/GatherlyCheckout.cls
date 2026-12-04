@@ -51,7 +51,7 @@ public without sharing class GatherlyCheckout {
 
     private static final String BOOKING_FIELDS =
         'Id, Event__c, StageName, Seats__c, Seat_Labels__c, Is_VIP__c, Hold_Expires__c, Approval_Expires__c, Pay_Token__c, Payment_Ref__c, ' +
-        'Reference__c, Needs_Refund__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c';
+        'Reference__c, Needs_Refund__c, Gateway_Order_Id__c, Gateway_Payment_Id__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c';
 
     // ---------------------------------------------------------------- 1. lead first
 
@@ -184,7 +184,7 @@ public without sharing class GatherlyCheckout {
                 o.Approval_Expires__c = null;
                 update as system o;
                 c.state = 'GONE';
-                c.message = 'The reserved seats went to guests who paid first. We have added you to the interested list.';
+                c.message = 'The VIP seats went to guests who paid first. We have added you to the interested list.';
                 return c;
             }
             o.StageName = PENDING;
@@ -302,7 +302,11 @@ public without sharing class GatherlyCheckout {
         if (o == null) {
             throw new GatherlyService.GatherlyException('Unknown payment reference.');
         }
-        return GatherlyService.resultOf(o.Id, o.StageName == 'Confirmed' ? labels(o) : new List<String>());
+        GatherlyService.Result r = GatherlyService.resultOf(o.Id, o.StageName == 'Confirmed' ? labels(o) : new List<String>());
+        if (o.StageName != 'Confirmed' && o.Needs_Refund__c == true) {
+            r.status = 'NeedsRefund'; // paid, but the seats are gone or the amount was wrong
+        }
+        return r;
     }
 
     // ---------------------------------------------------------------- holds
@@ -345,16 +349,64 @@ public without sharing class GatherlyCheckout {
 
     // ---------------------------------------------------------------- helpers
 
+    /**
+     * The payment "session" the site shows right after seats are held. It makes no gateway call (Salesforce does not allow a
+     * callout after saving data in the same step): the test gateway is ready at once, a real gateway is called when the guest
+     * taps Pay (gatewaySession).
+     */
     private static GatherlyPayments.Session openSession(Opportunity o, Product2 e, GatherlyService.Guest g, Decimal amount) {
+        GatherlyPayments.Session s = new GatherlyPayments.Session();
+        s.mode = GatherlyPayments.isTestGateway() ? 'FAKE' : 'GATEWAY';
+        s.ref = o.Payment_Ref__c;
+        s.amount = amount;
+        s.expiresAt = o.Hold_Expires__c;
+        return s;
+    }
+
+    /** The guest tapped Pay on a real gateway: what its payment window needs. */
+    public static GatherlyPayments.Session gatewaySession(String ref) {
+        Opportunity o = peek(ref);
+        if (o == null || o.StageName != PENDING) {
+            throw new GatherlyService.GatherlyException('This payment is no longer open. Please start your booking again.');
+        }
+        Product2 e = GatherlyService.getEvent(o.Event__c);
         GatherlyPayments.Order order = new GatherlyPayments.Order();
-        order.ref = o.Payment_Ref__c;
-        order.amount = amount;
+        order.ref = ref;
+        order.amount = (o.Is_VIP__c == true ? GatherlyPricing.vipPrice(e) : GatherlyPricing.ticketPrice(e)) * o.Seats__c;
         order.description = e.Name + ' - ' + o.Seats__c.intValue() + ' seat(s)';
-        order.guestName = g.firstName + ' ' + g.lastName;
-        order.guestEmail = g.email;
-        order.guestPhone = g.phone;
+        order.guestName = o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c;
+        order.guestEmail = o.Guest_Email__c;
+        order.guestPhone = o.Guest_Phone__c;
         order.expiresAt = o.Hold_Expires__c;
         return GatherlyPayments.gateway().createSession(order);
+    }
+
+    /**
+     * The Razorpay webhook says a payment was captured for this booking reference. The amount must be exactly what the booking
+     * costs: the browser chose the amount it sent to Razorpay, so a guest could have lowered it. A wrong amount never confirms;
+     * it is flagged Needs Refund instead. Safe to repeat.
+     */
+    public static void confirmPaid(String ref, String paymentId, Long paise, String currencyCode) {
+        Opportunity o = peek(ref);
+        if (o == null || o.StageName == 'Confirmed') {
+            return;
+        }
+        Product2 e = GatherlyService.getEvent(o.Event__c);
+        Decimal price = o.Is_VIP__c == true ? GatherlyPricing.vipPrice(e) : GatherlyPricing.ticketPrice(e);
+        Long expected = (price * o.Seats__c * 100).setScale(0, RoundingMode.HALF_UP).longValue();
+        Boolean right = paise == expected && currencyCode == 'INR';
+        update as system new Opportunity(Id = o.Id, Gateway_Payment_Id__c = paymentId, Needs_Refund__c = right ? o.Needs_Refund__c : true);
+        if (right) {
+            confirm(ref);
+        }
+    }
+
+    private static Opportunity peek(String ref) {
+        if (String.isBlank(ref) || ref.length() < 20) {
+            return null;
+        }
+        List<Opportunity> rows = Database.query('SELECT ' + BOOKING_FIELDS + ' FROM Opportunity WHERE Payment_Ref__c = :ref LIMIT 1', AccessLevel.SYSTEM_MODE);
+        return rows.isEmpty() ? null : rows[0];
     }
 
     private static List<String> labels(Opportunity o) {
