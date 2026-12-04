@@ -1,0 +1,210 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Forum";
+      src: url("assets/fonts/forum-latin.woff2") format("woff2");
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: "Comfortaa";
+      src: url("assets/fonts/comfortaa-latin.woff2") format("woff2");
+      font-weight: 300 700;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Comfortaa", sans-serif;
+    }
+    .s3-slot {
+      position: absolute;
+      width: 840px;
+      height: 378px;
+      z-index: 5;
+    }
+    #s3-c0 { left: 100px; top: 70px; }
+    #s3-c1 { left: 980px; top: 70px; }
+    #s3-c2 { left: 100px; top: 470px; }
+    #s3-c3 { left: 980px; top: 470px; z-index: 9; }
+    .s3-card {
+      position: absolute;
+      inset: 0;
+      border-radius: 24px;
+      overflow: hidden;
+      background: #f7f9f7;
+      box-shadow: 0 30px 80px rgba(4, 20, 12, 0.45);
+    }
+    .s3-card img {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scale(1.035);
+    }
+    .s3-chip {
+      position: absolute;
+      right: 26px;
+      top: -27px;
+      height: 54px;
+      padding: 0 24px 0 20px;
+      border-radius: 27px;
+      background: #0f3b27;
+      color: #f7f9f7;
+      font-size: 30px;
+      font-weight: 600;
+      line-height: 54px;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      box-shadow: 0 10px 24px rgba(4, 20, 12, 0.35);
+      opacity: 0;
+    }
+    .s3-chip i {
+      display: block;
+      width: 16px;
+      height: 16px;
+      border-radius: 50%;
+    }
+    #s3-grow {
+      position: absolute;
+      inset: 0;
+      background: #f7f9f7;
+      z-index: 8;
+      opacity: 0;
+      clip-path: inset(470px 100px 232px 980px round 24px);
+    }
+    #s3-cap {
+      position: absolute;
+      left: 0;
+      top: 902px;
+      width: 1920px;
+      height: 100px;
+      text-align: center;
+      font-family: "Forum", serif;
+      font-size: 84px;
+      line-height: 100px;
+      letter-spacing: -0.01em;
+      color: #f7f9f7;
+      white-space: nowrap;
+      z-index: 6;
+    }
+    .s3-w {
+      display: inline-block;
+      opacity: 0;
+    }
+    #s3-cursor {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 64px;
+      height: 72px;
+      z-index: 20;
+      opacity: 0;
+      filter: drop-shadow(0 6px 10px rgba(4, 20, 12, 0.4));
+    }
+    #s3-ring {
+      position: absolute;
+      left: 1365px;
+      top: 615px;
+      width: 70px;
+      height: 70px;
+      border-radius: 50%;
+      border: 4px solid #92ff55;
+      z-index: 19;
+      opacity: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="s3" data-width="1920" data-height="1080">
+    <div id="s3-grow"></div>
+
+    <div id="s3-stage" data-layout-allow-overflow>
+      <div class="s3-slot" id="s3-c0">
+        <div class="s3-card"><img src="assets/shots/02c-card-ai.png" alt="AI Product Teardown Night card" /></div>
+        <div class="s3-chip" id="s3-chip0"><i style="background:#bff2f0"></i>AI</div>
+      </div>
+      <div class="s3-slot" id="s3-c1">
+        <div class="s3-card"><img src="assets/shots/02d-card-dinner.png" alt="Founders' Dinner card" /></div>
+        <div class="s3-chip" id="s3-chip1"><i style="background:#cff1d2"></i>Dinner</div>
+      </div>
+      <div class="s3-slot" id="s3-c2">
+        <div class="s3-card"><img src="assets/shots/02e-card-hackathon.png" alt="24-Hour Build Sprint card" /></div>
+        <div class="s3-chip" id="s3-chip2"><i style="background:#92ff55"></i>Hackathon</div>
+      </div>
+      <div class="s3-slot" id="s3-c3">
+        <div class="s3-card" id="s3-c3-card"><img src="assets/shots/02f-card-techsummit.png" alt="TechSummit 2026 card" /></div>
+        <div class="s3-chip" id="s3-chip3"><i style="background:#ff7036"></i>Conference</div>
+      </div>
+    </div>
+
+    <div id="s3-cap"><span class="s3-w">Every</span> <span class="s3-w">event,</span> <span class="s3-w">designed.</span></div>
+
+    <div id="s3-ring"></div>
+    <svg id="s3-cursor" viewBox="0 0 24 27" aria-hidden="true">
+      <path d="M3 2 L3 21 L8 16.5 L11.5 24 L15 22.5 L11.6 15.2 L18.5 15 Z" fill="#f7f9f7" stroke="#0f3b27" stroke-width="1.6" stroke-linejoin="round" />
+    </svg>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    gsap.set(".s3-slot", { transformPerspective: 1600 });
+
+    // Grid centres (slot centre): c0 520,259  c1 1400,259  c2 520,659  c3 1400,659. The fan stacks around 960,540.
+    const FAN = [{ rz: -9, ry: 22 }, { rz: -3, ry: 10 }, { rz: 3, ry: -10 }, { rz: 9, ry: -22 }];
+    // Fan point minus slot centre gives each card's offset.
+    const SLOT_C = [[520, 259], [1400, 259], [520, 659], [1400, 659]];
+    const FAN_P = [[730, 550], [880, 515], [1040, 565], [1190, 530]];
+    const FROM_X = [-2300, 2300, -2300, 2300];
+    const FROM_Y = [-120, 120, 160, -160];
+
+    [0, 1, 2, 3].forEach((i) => {
+      const fx = FAN_P[i][0] - SLOT_C[i][0];
+      const fy = FAN_P[i][1] - SLOT_C[i][1];
+      const s = "#s3-c" + i;
+      // Whip in from both sides, tilted, landing in a fanned stack.
+      tl.fromTo(
+        s,
+        { x: FROM_X[i], y: fy + FROM_Y[i], rotationY: FROM_X[i] < 0 ? -40 : 40, rotationZ: FAN[i].rz * 2, scale: 0.78, filter: "blur(18px)" },
+        { x: fx, y: fy, rotationY: FAN[i].ry, rotationZ: FAN[i].rz, scale: 0.78, filter: "blur(0px)", duration: 0.45, ease: "power4.out" },
+        i * 0.06,
+      );
+      // Snap into the 2 x 2 grid.
+      tl.to(s, { x: 0, y: 0, rotationY: 0, rotationZ: 0, scale: 1, duration: 0.45, ease: "expo.out" }, 0.54 + i * 0.05);
+    });
+
+    // Type lines light up, one card at a time.
+    [0, 1, 2, 3].forEach((i) => {
+      tl.fromTo("#s3-chip" + i, { opacity: 0, scale: 0 }, { opacity: 1, scale: 1, duration: 0.3, ease: "back.out(1.8)" }, 1.0 + i * 0.13);
+    });
+
+    // Caption, word by word.
+    tl.fromTo(".s3-w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power3.out", stagger: 0.08 }, 1.35);
+
+    // The cursor sweeps the row, then goes for the TechSummit card.
+    tl.fromTo("#s3-cursor", { opacity: 0, x: -98, y: 755 }, { opacity: 1, x: 512, y: 245, duration: 0.55, ease: "power2.inOut" }, 1.55);
+    tl.to("#s3-cursor", { x: 1372, y: 245, duration: 0.35, ease: "power2.inOut" }, 2.15);
+    tl.to("#s3-cursor", { x: 1392, y: 645, duration: 0.3, ease: "power2.inOut" }, 2.55);
+
+    // Click on the TechSummit card: ring, lift, then it grows into the screen.
+    tl.to("#s3-cursor", { scale: 0.86, duration: 0.06, ease: "power2.out", transformOrigin: "8px 5px" }, 2.9);
+    tl.to("#s3-cursor", { scale: 1, duration: 0.12, ease: "power2.out" }, 2.96);
+    tl.fromTo("#s3-ring", { opacity: 0, scale: 0.3 }, { opacity: 1, scale: 0.8, duration: 0.1, ease: "power2.out" }, 2.9);
+    tl.to("#s3-ring", { opacity: 0, scale: 1.6, duration: 0.25, ease: "power2.out" }, 3.0);
+    tl.to("#s3-c3", { scale: 1.04, y: -8, duration: 0.12, ease: "power2.out" }, 2.9);
+    tl.to("#s3-cursor", { opacity: 0, duration: 0.12, ease: "none" }, 3.03);
+    tl.fromTo("#s3-grow", { opacity: 0 }, { opacity: 1, duration: 0.01, ease: "none" }, 2.9);
+    tl.fromTo(
+      "#s3-grow",
+      { clipPath: "inset(470px 100px 232px 980px round 24px)" },
+      { clipPath: "inset(0px 0px 0px 0px round 0px)", duration: 0.6, ease: "power3.inOut" },
+      3.0,
+    );
+    tl.to(["#s3-c0", "#s3-c1", "#s3-c2"], { opacity: 0, scale: 0.96, duration: 0.25, ease: "power2.in" }, 2.95);
+    tl.to("#s3-cap", { opacity: 0, duration: 0.15, ease: "power2.in" }, 2.9);
+    tl.to("#s3-chip3", { opacity: 0, scale: 0.8, duration: 0.15, ease: "power2.in" }, 2.95);
+    tl.to("#s3-c3", { opacity: 0, duration: 0.3, ease: "power2.in" }, 3.27);
+
+    window.__timelines["s3"] = tl;
+  </script>
+</template>

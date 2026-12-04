@@ -1,0 +1,224 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Comfortaa";
+      src: url("assets/fonts/comfortaa-latin.woff2") format("woff2");
+      font-weight: 300 700;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Comfortaa", sans-serif;
+    }
+    #s1-world {
+      position: absolute;
+      inset: 0;
+    }
+    .s1-chair {
+      position: absolute;
+      width: 56px;
+      height: 52px;
+      overflow: visible;
+      color: rgba(247, 249, 247, 0.5);
+    }
+    .s1-rowline {
+      position: absolute;
+      left: 410px;
+      top: 538px;
+      width: 1100px;
+      height: 4px;
+      border-radius: 2px;
+      background: #92ff55;
+      opacity: 0;
+    }
+    #s1-line {
+      position: absolute;
+      left: 410px;
+      top: 538px;
+      width: 1100px;
+      height: 4px;
+      border-radius: 2px;
+      background: #92ff55;
+      opacity: 0;
+    }
+    #s1-dot {
+      position: absolute;
+      left: 932px;
+      top: 512px;
+      width: 56px;
+      height: 56px;
+      border-radius: 50%;
+      background: #92ff55;
+    }
+    #s1-core {
+      position: absolute;
+      left: 949px;
+      top: 529px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #92ff55;
+    }
+    #s1-core {
+      opacity: 0;
+    }
+    #s1-text {
+      position: absolute;
+      left: 160px;
+      top: 500px;
+      width: 1600px;
+      height: 80px;
+      text-align: center;
+      font-size: 46px;
+      line-height: 80px;
+      font-weight: 400;
+      color: #f7f9f7;
+      white-space: nowrap;
+    }
+    .s1-w {
+      display: inline-block;
+    }
+    .s1-c {
+      display: inline-block;
+      opacity: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="s1" data-width="1920" data-height="1080">
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <symbol id="s1-chair-sym" viewBox="0 0 56 52" overflow="visible">
+        <rect x="10" y="2" width="9" height="30" rx="4.5" fill="none" stroke="currentColor" stroke-width="2.5" />
+        <rect x="10" y="28" width="36" height="9" rx="4.5" fill="none" stroke="currentColor" stroke-width="2.5" />
+        <path d="M15 37 V50 M41 37 V50" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+      </symbol>
+    </svg>
+
+    <div id="s1-world" data-layout-allow-overflow>
+      <svg class="s1-chair s1-r0" data-cx="204" data-cy="200" style="left:176px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="372" data-cy="200" style="left:344px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="540" data-cy="200" style="left:512px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="708" data-cy="200" style="left:680px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="876" data-cy="200" style="left:848px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="1044" data-cy="200" style="left:1016px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="1212" data-cy="200" style="left:1184px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="1380" data-cy="200" style="left:1352px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="1548" data-cy="200" style="left:1520px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r0" data-cx="1716" data-cy="200" style="left:1688px;top:174px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="204" data-cy="310" style="left:176px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="372" data-cy="310" style="left:344px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="540" data-cy="310" style="left:512px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="708" data-cy="310" style="left:680px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="876" data-cy="310" style="left:848px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="1044" data-cy="310" style="left:1016px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="1212" data-cy="310" style="left:1184px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="1380" data-cy="310" style="left:1352px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="1548" data-cy="310" style="left:1520px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r1" data-cx="1716" data-cy="310" style="left:1688px;top:284px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="204" data-cy="420" style="left:176px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="372" data-cy="420" style="left:344px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="540" data-cy="420" style="left:512px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="708" data-cy="420" style="left:680px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="876" data-cy="420" style="left:848px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="1044" data-cy="420" style="left:1016px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="1212" data-cy="420" style="left:1184px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="1380" data-cy="420" style="left:1352px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="1548" data-cy="420" style="left:1520px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r2" data-cx="1716" data-cy="420" style="left:1688px;top:394px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="204" data-cy="660" style="left:176px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="372" data-cy="660" style="left:344px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="540" data-cy="660" style="left:512px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="708" data-cy="660" style="left:680px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="876" data-cy="660" style="left:848px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="1044" data-cy="660" style="left:1016px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="1212" data-cy="660" style="left:1184px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="1380" data-cy="660" style="left:1352px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="1548" data-cy="660" style="left:1520px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r3" data-cx="1716" data-cy="660" style="left:1688px;top:634px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="204" data-cy="770" style="left:176px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="372" data-cy="770" style="left:344px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="540" data-cy="770" style="left:512px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="708" data-cy="770" style="left:680px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="876" data-cy="770" style="left:848px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="1044" data-cy="770" style="left:1016px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="1212" data-cy="770" style="left:1184px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="1380" data-cy="770" style="left:1352px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="1548" data-cy="770" style="left:1520px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r4" data-cx="1716" data-cy="770" style="left:1688px;top:744px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="204" data-cy="880" style="left:176px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="372" data-cy="880" style="left:344px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="540" data-cy="880" style="left:512px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="708" data-cy="880" style="left:680px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="876" data-cy="880" style="left:848px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="1044" data-cy="880" style="left:1016px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="1212" data-cy="880" style="left:1184px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="1380" data-cy="880" style="left:1352px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="1548" data-cy="880" style="left:1520px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      <svg class="s1-chair s1-r5" data-cx="1716" data-cy="880" style="left:1688px;top:854px" aria-hidden="true"><use href="#s1-chair-sym"/></svg>
+      
+    </div>
+    <div id="s1-line"></div>
+    <div class="s1-rowline" id="s1-rl0"></div>
+    <div class="s1-rowline" id="s1-rl1"></div>
+    <div class="s1-rowline" id="s1-rl2"></div>
+    <div class="s1-rowline" id="s1-rl3"></div>
+    <div class="s1-rowline" id="s1-rl4"></div>
+    <div class="s1-rowline" id="s1-rl5"></div>
+    <div id="s1-dot"></div>
+    <div id="s1-core"></div>
+    <div id="s1-text"><span class="s1-w"><span class="s1-c">E</span><span class="s1-c">v</span><span class="s1-c">e</span><span class="s1-c">r</span><span class="s1-c">y</span></span> <span class="s1-w"><span class="s1-c">g</span><span class="s1-c">r</span><span class="s1-c">e</span><span class="s1-c">a</span><span class="s1-c">t</span></span> <span class="s1-w"><span class="s1-c">n</span><span class="s1-c">i</span><span class="s1-c">g</span><span class="s1-c">h</span><span class="s1-c">t</span></span> <span class="s1-w"><span class="s1-c">s</span><span class="s1-c">t</span><span class="s1-c">a</span><span class="s1-c">r</span><span class="s1-c">t</span><span class="s1-c">s</span></span> <span class="s1-w"><span class="s1-c">w</span><span class="s1-c">i</span><span class="s1-c">t</span><span class="s1-c">h</span></span> <span class="s1-w"><span class="s1-c">a</span><span class="s1-c">n</span></span> <span class="s1-w"><span class="s1-c">e</span><span class="s1-c">m</span><span class="s1-c">p</span><span class="s1-c">t</span><span class="s1-c">y</span></span> <span class="s1-w"><span class="s1-c">c</span><span class="s1-c">h</span><span class="s1-c">a</span><span class="s1-c">i</span><span class="s1-c">r</span><span class="s1-c">.</span></span></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    const ROW_Y = [200, 310, 420, 660, 770, 880];
+
+    // 0.05: one pulse. Frame 0 already shows the dot.
+    tl.fromTo("#s1-dot", { scale: 1 }, { scale: 1.5, duration: 0.15, ease: "power2.out" }, 0.05);
+    tl.to("#s1-dot", { scale: 1, duration: 0.25, ease: "power2.in" }, 0.2);
+
+    // b1 (0.45): the dot stretches into a thin line.
+    tl.fromTo("#s1-line", { opacity: 1, scaleX: 0 }, { opacity: 1, scaleX: 1, duration: 0.5, ease: "expo.out" }, 0.45);
+    tl.to("#s1-dot", { scale: 0, duration: 0.2, ease: "power3.in" }, 0.45);
+
+    // b2 (0.9): the line splits into six row lines; each row seats its ten chairs when it lands.
+    tl.to("#s1-line", { opacity: 0, duration: 0.05, ease: "none" }, 0.9);
+    ROW_Y.forEach((y, r) => {
+      const t = 0.9 + r * 0.06;
+      tl.fromTo("#s1-rl" + r, { opacity: 0 }, { opacity: 1, duration: 0.01, ease: "none" }, t);
+      tl.fromTo("#s1-rl" + r, { y: 0 }, { y: y - 540, duration: 0.45, ease: "power3.out" }, t);
+      tl.to("#s1-rl" + r, { opacity: 0, duration: 0.2, ease: "power2.in" }, t + 0.38);
+      tl.fromTo(
+        ".s1-r" + r,
+        { opacity: 0, scale: 0.6 },
+        { opacity: 1, scale: 1, duration: 0.3, ease: "power3.out", stagger: 0.012 },
+        t + 0.3,
+      );
+    });
+
+    // The camera drifts over the empty room.
+    tl.fromTo("#s1-world", { scale: 1, y: 0, transformOrigin: "960px 540px" }, { scale: 1.06, y: -14, duration: 1.8, ease: "sine.inOut" }, 1.3);
+
+    // b3 (1.35): the line types itself into the aisle while the last rows seat.
+    tl.fromTo(".s1-c", { opacity: 0 }, { opacity: 1, duration: 0.001, ease: "none", stagger: 0.022 }, 1.35);
+
+    // b8 (3.6): the drop of the track. Chairs flash lime and collapse into the centre.
+    tl.to(".s1-chair", { color: "#92ff55", duration: 0.1, ease: "none" }, 3.6);
+    tl.to("#s1-text", { opacity: 0, filter: "blur(8px)", duration: 0.15, ease: "power2.in" }, 3.55);
+    tl.to(
+      ".s1-chair",
+      {
+        x: (i, el) => 960 - parseFloat(el.dataset.cx),
+        y: (i, el) => 540 - parseFloat(el.dataset.cy),
+        scale: 0.08,
+        duration: 0.42,
+        ease: "power3.in",
+        stagger: { each: 0.004, from: "edges" },
+      },
+      3.66,
+    );
+    tl.to(".s1-chair", { opacity: 0, duration: 0.1, ease: "none", stagger: { each: 0.004, from: "edges" } }, 3.98);
+    tl.fromTo("#s1-core", { opacity: 1, scale: 0 }, { opacity: 1, scale: 1.25, duration: 0.2, ease: "power3.out" }, 3.8);
+    tl.to("#s1-core", { scale: 1, duration: 0.12, ease: "power2.inOut" }, 3.93);
+
+    window.__timelines["s1"] = tl;
+  </script>
+</template>

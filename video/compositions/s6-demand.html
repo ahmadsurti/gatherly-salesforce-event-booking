@@ -1,0 +1,474 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Forum";
+      src: url("assets/fonts/forum-latin.woff2") format("woff2");
+      font-weight: 400;
+    }
+    @font-face {
+      font-family: "Comfortaa";
+      src: url("assets/fonts/comfortaa-latin.woff2") format("woff2");
+      font-weight: 300 700;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      font-family: "Comfortaa", sans-serif;
+      color: #0f3b27;
+    }
+    .s6-dot {
+      position: absolute;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: #f7f9f7;
+      opacity: 0;
+    }
+    #s6-hero {
+      position: absolute;
+      left: 1063px;
+      top: 533px;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #92ff55;
+    }
+    #s6-fold {
+      position: absolute;
+      inset: 0;
+    }
+    #s6-wrap {
+      position: absolute;
+      left: 110px;
+      top: 80px;
+      width: 1700px;
+      height: 790px;
+      filter: drop-shadow(0 30px 60px rgba(4, 20, 12, 0.45));
+    }
+    #s6-dash {
+      position: absolute;
+      inset: 0;
+      border-radius: 36px;
+      background: #f7f9f7;
+      overflow: hidden;
+      clip-path: circle(0px at 960px 460px);
+    }
+    #s6-h {
+      position: absolute;
+      left: 56px;
+      top: 32px;
+      font-family: "Forum", serif;
+      font-size: 56px;
+      line-height: 64px;
+      letter-spacing: -0.01em;
+    }
+    #s6-sub {
+      position: absolute;
+      left: 56px;
+      top: 98px;
+      font-size: 28px;
+      line-height: 34px;
+      color: rgba(15, 59, 39, 0.6);
+      white-space: nowrap;
+    }
+    .s6-row {
+      position: absolute;
+      left: 56px;
+      width: 1588px;
+      height: 150px;
+      border-top: 1px solid rgba(15, 59, 39, 0.1);
+    }
+    .s6-l {
+      position: absolute;
+      left: 0;
+      top: 18px;
+      width: 500px;
+    }
+    .s6-type {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 28px;
+      line-height: 30px;
+      color: rgba(15, 59, 39, 0.75);
+    }
+    .s6-type i {
+      display: block;
+      width: 26px;
+      height: 4px;
+      border-radius: 2px;
+    }
+    .s6-name {
+      margin-top: 6px;
+      font-size: 34px;
+      line-height: 40px;
+      font-weight: 500;
+    }
+    .s6-meta {
+      margin-top: 4px;
+      font-size: 28px;
+      line-height: 30px;
+      color: rgba(15, 59, 39, 0.55);
+    }
+    .s6-bar {
+      position: absolute;
+      left: 540px;
+      top: 0;
+      width: 560px;
+      height: 150px;
+    }
+    .s6-track {
+      position: absolute;
+      left: 0;
+      top: 46px;
+      width: 560px;
+      height: 14px;
+      border-radius: 7px;
+      background: #e4e8e5;
+    }
+    .s6-fill {
+      position: absolute;
+      left: 0;
+      top: 46px;
+      height: 14px;
+      border-radius: 7px 0 0 7px;
+      background: #0f3b27;
+      transform-origin: 0 50%;
+    }
+    .s6-over {
+      position: absolute;
+      top: 46px;
+      height: 14px;
+      border-radius: 0 7px 7px 0;
+      background: #ff7036;
+      transform-origin: 0 50%;
+    }
+    .s6-tick {
+      position: absolute;
+      top: 38px;
+      width: 3px;
+      height: 30px;
+      border-radius: 2px;
+      background: #0f3b27;
+      opacity: 0;
+    }
+    .s6-seats {
+      position: absolute;
+      left: 0;
+      top: 78px;
+      width: 620px;
+      font-size: 28px;
+      line-height: 32px;
+      color: rgba(15, 59, 39, 0.6);
+      white-space: normal;
+      opacity: 0;
+    }
+    .s6-r {
+      position: absolute;
+      right: 0;
+      top: 6px;
+      width: 470px;
+      text-align: right;
+    }
+    .s6-pct {
+      font-family: "Forum", serif;
+      font-size: 64px;
+      line-height: 70px;
+    }
+    .s6-note {
+      margin-top: 4px;
+      font-size: 28px;
+      line-height: 32px;
+      color: rgba(15, 59, 39, 0.6);
+      opacity: 0;
+    }
+    .s6-note.hot {
+      color: #c4430f;
+    }
+    #s6-cap {
+      position: absolute;
+      left: 0;
+      top: 905px;
+      width: 1920px;
+      height: 100px;
+      text-align: center;
+      font-family: "Forum", serif;
+      font-size: 84px;
+      line-height: 100px;
+      letter-spacing: -0.01em;
+      color: #f7f9f7;
+      white-space: nowrap;
+    }
+    .s6-w {
+      display: inline-block;
+      opacity: 0;
+    }
+  </style>
+  <div id="root" data-composition-id="s6" data-width="1920" data-height="1080">
+    <div id="s6-dots" data-layout-allow-overflow>
+      <div class="s6-dot" data-d="1083" style="left:74px;top:94px"></div>
+      <div class="s6-dot" data-d="984" style="left:184px;top:94px"></div>
+      <div class="s6-dot" data-d="887" style="left:294px;top:94px"></div>
+      <div class="s6-dot" data-d="793" style="left:404px;top:94px"></div>
+      <div class="s6-dot" data-d="704" style="left:514px;top:94px"></div>
+      <div class="s6-dot" data-d="622" style="left:624px;top:94px"></div>
+      <div class="s6-dot" data-d="550" style="left:734px;top:94px"></div>
+      <div class="s6-dot" data-d="492" style="left:844px;top:94px"></div>
+      <div class="s6-dot" data-d="454" style="left:954px;top:94px"></div>
+      <div class="s6-dot" data-d="440" style="left:1064px;top:94px"></div>
+      <div class="s6-dot" data-d="454" style="left:1174px;top:94px"></div>
+      <div class="s6-dot" data-d="492" style="left:1284px;top:94px"></div>
+      <div class="s6-dot" data-d="550" style="left:1394px;top:94px"></div>
+      <div class="s6-dot" data-d="622" style="left:1504px;top:94px"></div>
+      <div class="s6-dot" data-d="704" style="left:1614px;top:94px"></div>
+      <div class="s6-dot" data-d="793" style="left:1724px;top:94px"></div>
+      <div class="s6-dot" data-d="887" style="left:1834px;top:94px"></div>
+      <div class="s6-dot" data-d="1044" style="left:74px;top:204px"></div>
+      <div class="s6-dot" data-d="940" style="left:184px;top:204px"></div>
+      <div class="s6-dot" data-d="838" style="left:294px;top:204px"></div>
+      <div class="s6-dot" data-d="738" style="left:404px;top:204px"></div>
+      <div class="s6-dot" data-d="641" style="left:514px;top:204px"></div>
+      <div class="s6-dot" data-d="550" style="left:624px;top:204px"></div>
+      <div class="s6-dot" data-d="467" style="left:734px;top:204px"></div>
+      <div class="s6-dot" data-d="397" style="left:844px;top:204px"></div>
+      <div class="s6-dot" data-d="348" style="left:954px;top:204px"></div>
+      <div class="s6-dot" data-d="330" style="left:1064px;top:204px"></div>
+      <div class="s6-dot" data-d="348" style="left:1174px;top:204px"></div>
+      <div class="s6-dot" data-d="397" style="left:1284px;top:204px"></div>
+      <div class="s6-dot" data-d="467" style="left:1394px;top:204px"></div>
+      <div class="s6-dot" data-d="550" style="left:1504px;top:204px"></div>
+      <div class="s6-dot" data-d="641" style="left:1614px;top:204px"></div>
+      <div class="s6-dot" data-d="738" style="left:1724px;top:204px"></div>
+      <div class="s6-dot" data-d="838" style="left:1834px;top:204px"></div>
+      <div class="s6-dot" data-d="1014" style="left:74px;top:314px"></div>
+      <div class="s6-dot" data-d="907" style="left:184px;top:314px"></div>
+      <div class="s6-dot" data-d="801" style="left:294px;top:314px"></div>
+      <div class="s6-dot" data-d="696" style="left:404px;top:314px"></div>
+      <div class="s6-dot" data-d="592" style="left:514px;top:314px"></div>
+      <div class="s6-dot" data-d="492" style="left:624px;top:314px"></div>
+      <div class="s6-dot" data-d="397" style="left:734px;top:314px"></div>
+      <div class="s6-dot" data-d="311" style="left:844px;top:314px"></div>
+      <div class="s6-dot" data-d="246" style="left:954px;top:314px"></div>
+      <div class="s6-dot" data-d="220" style="left:1064px;top:314px"></div>
+      <div class="s6-dot" data-d="246" style="left:1174px;top:314px"></div>
+      <div class="s6-dot" data-d="311" style="left:1284px;top:314px"></div>
+      <div class="s6-dot" data-d="397" style="left:1394px;top:314px"></div>
+      <div class="s6-dot" data-d="492" style="left:1504px;top:314px"></div>
+      <div class="s6-dot" data-d="592" style="left:1614px;top:314px"></div>
+      <div class="s6-dot" data-d="696" style="left:1724px;top:314px"></div>
+      <div class="s6-dot" data-d="801" style="left:1834px;top:314px"></div>
+      <div class="s6-dot" data-d="996" style="left:74px;top:424px"></div>
+      <div class="s6-dot" data-d="887" style="left:184px;top:424px"></div>
+      <div class="s6-dot" data-d="778" style="left:294px;top:424px"></div>
+      <div class="s6-dot" data-d="669" style="left:404px;top:424px"></div>
+      <div class="s6-dot" data-d="561" style="left:514px;top:424px"></div>
+      <div class="s6-dot" data-d="454" style="left:624px;top:424px"></div>
+      <div class="s6-dot" data-d="348" style="left:734px;top:424px"></div>
+      <div class="s6-dot" data-d="246" style="left:844px;top:424px"></div>
+      <div class="s6-dot" data-d="156" style="left:954px;top:424px"></div>
+      <div class="s6-dot" data-d="110" style="left:1064px;top:424px"></div>
+      <div class="s6-dot" data-d="156" style="left:1174px;top:424px"></div>
+      <div class="s6-dot" data-d="246" style="left:1284px;top:424px"></div>
+      <div class="s6-dot" data-d="348" style="left:1394px;top:424px"></div>
+      <div class="s6-dot" data-d="454" style="left:1504px;top:424px"></div>
+      <div class="s6-dot" data-d="561" style="left:1614px;top:424px"></div>
+      <div class="s6-dot" data-d="669" style="left:1724px;top:424px"></div>
+      <div class="s6-dot" data-d="778" style="left:1834px;top:424px"></div>
+      <div class="s6-dot" data-d="990" style="left:74px;top:534px"></div>
+      <div class="s6-dot" data-d="880" style="left:184px;top:534px"></div>
+      <div class="s6-dot" data-d="770" style="left:294px;top:534px"></div>
+      <div class="s6-dot" data-d="660" style="left:404px;top:534px"></div>
+      <div class="s6-dot" data-d="550" style="left:514px;top:534px"></div>
+      <div class="s6-dot" data-d="440" style="left:624px;top:534px"></div>
+      <div class="s6-dot" data-d="330" style="left:734px;top:534px"></div>
+      <div class="s6-dot" data-d="220" style="left:844px;top:534px"></div>
+      <div class="s6-dot" data-d="110" style="left:954px;top:534px"></div>
+      <div class="s6-dot" data-d="110" style="left:1174px;top:534px"></div>
+      <div class="s6-dot" data-d="220" style="left:1284px;top:534px"></div>
+      <div class="s6-dot" data-d="330" style="left:1394px;top:534px"></div>
+      <div class="s6-dot" data-d="440" style="left:1504px;top:534px"></div>
+      <div class="s6-dot" data-d="550" style="left:1614px;top:534px"></div>
+      <div class="s6-dot" data-d="660" style="left:1724px;top:534px"></div>
+      <div class="s6-dot" data-d="770" style="left:1834px;top:534px"></div>
+      <div class="s6-dot" data-d="996" style="left:74px;top:644px"></div>
+      <div class="s6-dot" data-d="887" style="left:184px;top:644px"></div>
+      <div class="s6-dot" data-d="778" style="left:294px;top:644px"></div>
+      <div class="s6-dot" data-d="669" style="left:404px;top:644px"></div>
+      <div class="s6-dot" data-d="561" style="left:514px;top:644px"></div>
+      <div class="s6-dot" data-d="454" style="left:624px;top:644px"></div>
+      <div class="s6-dot" data-d="348" style="left:734px;top:644px"></div>
+      <div class="s6-dot" data-d="246" style="left:844px;top:644px"></div>
+      <div class="s6-dot" data-d="156" style="left:954px;top:644px"></div>
+      <div class="s6-dot" data-d="110" style="left:1064px;top:644px"></div>
+      <div class="s6-dot" data-d="156" style="left:1174px;top:644px"></div>
+      <div class="s6-dot" data-d="246" style="left:1284px;top:644px"></div>
+      <div class="s6-dot" data-d="348" style="left:1394px;top:644px"></div>
+      <div class="s6-dot" data-d="454" style="left:1504px;top:644px"></div>
+      <div class="s6-dot" data-d="561" style="left:1614px;top:644px"></div>
+      <div class="s6-dot" data-d="669" style="left:1724px;top:644px"></div>
+      <div class="s6-dot" data-d="778" style="left:1834px;top:644px"></div>
+      <div class="s6-dot" data-d="1014" style="left:74px;top:754px"></div>
+      <div class="s6-dot" data-d="907" style="left:184px;top:754px"></div>
+      <div class="s6-dot" data-d="801" style="left:294px;top:754px"></div>
+      <div class="s6-dot" data-d="696" style="left:404px;top:754px"></div>
+      <div class="s6-dot" data-d="592" style="left:514px;top:754px"></div>
+      <div class="s6-dot" data-d="492" style="left:624px;top:754px"></div>
+      <div class="s6-dot" data-d="397" style="left:734px;top:754px"></div>
+      <div class="s6-dot" data-d="311" style="left:844px;top:754px"></div>
+      <div class="s6-dot" data-d="246" style="left:954px;top:754px"></div>
+      <div class="s6-dot" data-d="220" style="left:1064px;top:754px"></div>
+      <div class="s6-dot" data-d="246" style="left:1174px;top:754px"></div>
+      <div class="s6-dot" data-d="311" style="left:1284px;top:754px"></div>
+      <div class="s6-dot" data-d="397" style="left:1394px;top:754px"></div>
+      <div class="s6-dot" data-d="492" style="left:1504px;top:754px"></div>
+      <div class="s6-dot" data-d="592" style="left:1614px;top:754px"></div>
+      <div class="s6-dot" data-d="696" style="left:1724px;top:754px"></div>
+      <div class="s6-dot" data-d="801" style="left:1834px;top:754px"></div>
+      <div class="s6-dot" data-d="1044" style="left:74px;top:864px"></div>
+      <div class="s6-dot" data-d="940" style="left:184px;top:864px"></div>
+      <div class="s6-dot" data-d="838" style="left:294px;top:864px"></div>
+      <div class="s6-dot" data-d="738" style="left:404px;top:864px"></div>
+      <div class="s6-dot" data-d="641" style="left:514px;top:864px"></div>
+      <div class="s6-dot" data-d="550" style="left:624px;top:864px"></div>
+      <div class="s6-dot" data-d="467" style="left:734px;top:864px"></div>
+      <div class="s6-dot" data-d="397" style="left:844px;top:864px"></div>
+      <div class="s6-dot" data-d="348" style="left:954px;top:864px"></div>
+      <div class="s6-dot" data-d="330" style="left:1064px;top:864px"></div>
+      <div class="s6-dot" data-d="348" style="left:1174px;top:864px"></div>
+      <div class="s6-dot" data-d="397" style="left:1284px;top:864px"></div>
+      <div class="s6-dot" data-d="467" style="left:1394px;top:864px"></div>
+      <div class="s6-dot" data-d="550" style="left:1504px;top:864px"></div>
+      <div class="s6-dot" data-d="641" style="left:1614px;top:864px"></div>
+      <div class="s6-dot" data-d="738" style="left:1724px;top:864px"></div>
+      <div class="s6-dot" data-d="838" style="left:1834px;top:864px"></div>
+      <div class="s6-dot" data-d="1083" style="left:74px;top:974px"></div>
+      <div class="s6-dot" data-d="984" style="left:184px;top:974px"></div>
+      <div class="s6-dot" data-d="887" style="left:294px;top:974px"></div>
+      <div class="s6-dot" data-d="793" style="left:404px;top:974px"></div>
+      <div class="s6-dot" data-d="704" style="left:514px;top:974px"></div>
+      <div class="s6-dot" data-d="622" style="left:624px;top:974px"></div>
+      <div class="s6-dot" data-d="550" style="left:734px;top:974px"></div>
+      <div class="s6-dot" data-d="492" style="left:844px;top:974px"></div>
+      <div class="s6-dot" data-d="454" style="left:954px;top:974px"></div>
+      <div class="s6-dot" data-d="440" style="left:1064px;top:974px"></div>
+      <div class="s6-dot" data-d="454" style="left:1174px;top:974px"></div>
+      <div class="s6-dot" data-d="492" style="left:1284px;top:974px"></div>
+      <div class="s6-dot" data-d="550" style="left:1394px;top:974px"></div>
+      <div class="s6-dot" data-d="622" style="left:1504px;top:974px"></div>
+      <div class="s6-dot" data-d="704" style="left:1614px;top:974px"></div>
+      <div class="s6-dot" data-d="793" style="left:1724px;top:974px"></div>
+      <div class="s6-dot" data-d="887" style="left:1834px;top:974px"></div>
+      
+    </div>
+    <div id="s6-hero"></div>
+
+    <div id="s6-fold" data-layout-allow-overflow>
+      <div id="s6-wrap">
+        <div id="s6-dash">
+          <div id="s6-h">Demand by event</div>
+          <div id="s6-sub">The dark tick is the venue's capacity. Anything past it is demand we couldn't seat.</div>
+
+          <div class="s6-row" style="top:150px">
+            <div class="s6-l"><div class="s6-type"><i style="background:#0f3b27"></i>AI</div><div class="s6-name">AI Product Teardown Night</div><div class="s6-meta">3 Dec · The Loft</div></div>
+            <div class="s6-bar">
+              <div class="s6-track"></div>
+              <div class="s6-fill" id="s6-f0" style="width:350px"></div>
+              <div class="s6-over" id="s6-o0" style="left:350px;width:210px"></div>
+              <div class="s6-tick" style="left:349px"></div>
+              <div class="s6-seats">60 of 60 seats filled · 36 on interested list</div>
+            </div>
+            <div class="s6-r"><div class="s6-pct" id="s6-p0" data-v="160">0%</div><div class="s6-note hot">Demand is 160% of seats - book a bigger venue next time</div></div>
+          </div>
+
+          <div class="s6-row" style="top:300px">
+            <div class="s6-l"><div class="s6-type"><i style="background:#0f3b27"></i>Dinner</div><div class="s6-name">Founders' Dinner</div><div class="s6-meta">6 Dec · Chef's Table</div></div>
+            <div class="s6-bar">
+              <div class="s6-track"></div>
+              <div class="s6-fill" id="s6-f1" style="width:442px"></div>
+              <div class="s6-tick" style="left:557px"></div>
+              <div class="s6-seats">19 of 24 seats filled · 1 VIP · 5 in VIP requests</div>
+            </div>
+            <div class="s6-r"><div class="s6-pct" id="s6-p1" data-v="100">0%</div><div class="s6-note">On track</div></div>
+          </div>
+
+          <div class="s6-row" style="top:450px">
+            <div class="s6-l"><div class="s6-type"><i style="background:#ff7036"></i>Panel Discussion</div><div class="s6-name">Design Leaders Panel</div><div class="s6-meta">8 Dec · The Studio Room</div></div>
+            <div class="s6-bar">
+              <div class="s6-track"></div>
+              <div class="s6-fill" id="s6-f2" style="width:394px"></div>
+              <div class="s6-over" id="s6-o2" style="left:394px;width:166px"></div>
+              <div class="s6-tick" style="left:393px"></div>
+              <div class="s6-seats">12 of 12 seats filled · 4 VIP · 5 on interested list</div>
+            </div>
+            <div class="s6-r"><div class="s6-pct" id="s6-p2" data-v="142">0%</div><div class="s6-note hot">5 more people wanted in - run it again</div></div>
+          </div>
+
+          <div class="s6-row" style="top:600px">
+            <div class="s6-l"><div class="s6-type"><i style="background:#0f3b27"></i>AI</div><div class="s6-name">GenAI Builders Meetup</div><div class="s6-meta">10 Dec · Skyline Hall</div></div>
+            <div class="s6-bar">
+              <div class="s6-track"></div>
+              <div class="s6-fill" id="s6-f3" style="width:238px"></div>
+              <div class="s6-tick" style="left:557px"></div>
+              <div class="s6-seats">68 of 160 seats filled</div>
+            </div>
+            <div class="s6-r"><div class="s6-pct" id="s6-p3" data-v="42">0%</div><div class="s6-note">On track</div></div>
+          </div>
+        </div>
+      </div>
+      <div id="s6-cap"><span class="s6-w">Know</span> <span class="s6-w">what</span> <span class="s6-w">to</span> <span class="s6-w">run</span> <span class="s6-w">next.</span></div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    // The ticket arrives here as one lime dot among all the other bookings.
+    tl.fromTo("#s6-hero", { scale: 1 }, { scale: 1.5, duration: 0.18, ease: "power3.out" }, 0);
+    tl.to("#s6-hero", { scale: 1, duration: 0.14, ease: "power2.inOut" }, 0.18);
+    tl.fromTo(
+      ".s6-dot",
+      { opacity: 0, scale: 0 },
+      { opacity: 0.5, scale: 1, duration: 0.3, ease: "power3.out", delay: (i, el) => (parseFloat(el.dataset.d) / 1800) * 0.4 },
+      0.05,
+    );
+
+    // The dot opens into the organizer dashboard (iris from the dot).
+    tl.fromTo(
+      "#s6-dash",
+      { clipPath: "circle(0px at 960px 460px)" },
+      { clipPath: "circle(1900px at 960px 460px)", duration: 0.55, ease: "power3.inOut" },
+      0.45,
+    );
+    tl.to(".s6-dot", { opacity: 0, duration: 0.3, ease: "power2.in" }, 0.6);
+    tl.to("#s6-hero", { opacity: 0, duration: 0.1, ease: "none" }, 0.55);
+
+    // Bars grow, numbers count up, the capacity tick marks where seats ran out.
+    tl.fromTo(".s6-fill", { scaleX: 0 }, { scaleX: 1, duration: 0.55, ease: "power3.out", stagger: 0.1 }, 0.85);
+    tl.fromTo(".s6-tick", { opacity: 0 }, { opacity: 1, duration: 0.2, ease: "none", stagger: 0.1 }, 1.0);
+    tl.fromTo("#s6-o0", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power3.out" }, 1.15);
+    tl.fromTo("#s6-o2", { scaleX: 0 }, { scaleX: 1, duration: 0.4, ease: "power3.out" }, 1.35);
+    tl.fromTo(".s6-seats", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out", stagger: 0.1 }, 1.0);
+    tl.fromTo(".s6-note", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out", stagger: 0.1 }, 1.2);
+    [0, 1, 2, 3].forEach((i) => {
+      const el = document.getElementById("s6-p" + i);
+      const target = parseFloat(el.dataset.v);
+      const o = { v: 0 };
+      tl.to(o, { v: target, duration: 0.6, ease: "power2.out", onUpdate: () => { el.textContent = Math.round(o.v) + "%"; } }, 0.85 + i * 0.1);
+    });
+
+    // The AI bar overflows past the capacity tick and flashes twice.
+    ["#ffd9c9", "#ff7036", "#ffd9c9", "#ff7036"].forEach((c, k) => {
+      tl.to("#s6-o0", { backgroundColor: c, duration: 0.07, ease: "none" }, 1.62 + k * 0.07);
+    });
+    tl.fromTo("#s6-p0", { scale: 1 }, { scale: 1.1, duration: 0.12, ease: "power2.out", transformOrigin: "100% 50%" }, 1.62);
+    tl.to("#s6-p0", { scale: 1, duration: 0.2, ease: "power2.inOut" }, 1.74);
+
+    // Caption.
+    tl.fromTo(".s6-w", { opacity: 0, filter: "blur(6px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.13, ease: "power3.out", stagger: 0.08 }, 1.05);
+
+    // The whole dashboard folds into a point: the next scene's G unfolds from it.
+    tl.to("#s6-fold", { scale: 0.02, transformOrigin: "960px 430px", duration: 0.4, ease: "power3.in" }, 2.28);
+
+    window.__timelines["s6"] = tl;
+  </script>
+</template>
