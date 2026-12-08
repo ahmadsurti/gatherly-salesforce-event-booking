@@ -1,6 +1,19 @@
+/*
+ * The whole public Gatherly website is this one component (guests, no login). It is a small single-page app:
+ *   - home: title, filter chips (c-gatherly-filters, rules in c-gatherly-filter-rules), event cards (GatherlySiteController.getEvents)
+ *   - event page: details, speakers, the did-you-know box and the filling vessel, then the booking steps (details > tickets > review > pay)
+ *   - contact page: the enquiry form, checked by Cloudflare Turnstile
+ *   - pay links: a VIP guest opens the emailed link and lands on the payment step
+ * Every call goes to GatherlySiteController (Apex). The page never touches records directly.
+ * Read order here: constants at the top, then connectedCallback, loadEvents/openEvent, the booking steps
+ * (startBooking > next > submit > beginPayment > waitForConfirmation), then the pay-link and contact code.
+ * Layout is gatherlySite.html, styling is gatherlySite.css plus the shared gatherlyTheme.
+ */
 import { LightningElement } from 'lwc';
-import HERO_ART from '@salesforce/resourceUrl/GatherlyHeroArt';
+import { loadFonts } from 'c/gatherlyFonts';
+import { applyFilters } from 'c/gatherlyFilterRules';
 import CAPTCHA_PAGE from '@salesforce/resourceUrl/GatherlyCaptcha';
+import HERO_ART from '@salesforce/resourceUrl/GatherlyIllustration';
 import getEvents from '@salesforce/apex/GatherlySiteController.getEvents';
 import getEvent from '@salesforce/apex/GatherlySiteController.getEvent';
 import requestVip from '@salesforce/apex/GatherlySiteController.requestVip';
@@ -8,6 +21,7 @@ import joinInterested from '@salesforce/apex/GatherlySiteController.joinInterest
 import captureLead from '@salesforce/apex/GatherlySiteController.captureLead';
 import startCheckout from '@salesforce/apex/GatherlySiteController.startCheckout';
 import payInfo from '@salesforce/apex/GatherlySiteController.payInfo';
+import ticketInfo from '@salesforce/apex/GatherlySiteController.ticket';
 import startVipCheckout from '@salesforce/apex/GatherlySiteController.startVipCheckout';
 import requestAgain from '@salesforce/apex/GatherlySiteController.requestAgain';
 import payTest from '@salesforce/apex/GatherlySiteController.payTest';
@@ -16,10 +30,34 @@ import paymentStatus from '@salesforce/apex/GatherlySiteController.paymentStatus
 import RAZORPAY_PAGE from '@salesforce/resourceUrl/GatherlyRazorpay';
 import captchaSiteKey from '@salesforce/apex/GatherlySiteController.captchaSiteKey';
 import submitEnquiry from '@salesforce/apex/GatherlySiteController.submitEnquiry';
+import pulse from '@salesforce/apex/GatherlySiteController.pulse';
+import myBookings from '@salesforce/apex/GatherlySiteController.myBookings';
+import sendMyEventsLink from '@salesforce/apex/GatherlySiteController.sendMyEventsLink';
+import openMyEventsLink from '@salesforce/apex/GatherlySiteController.openMyEventsLink';
 
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
-const STEPS = ['Your details', 'Seats', 'Review'];
+const STEPS = ['Your details', 'Tickets', 'Review'];
+
+// My events: this device remembers a secret for each booking made on it. Nothing else is ever kept, and no email address can look bookings up.
+const PULSE_MS = 20000; // the event page asks for fresh seat numbers this often while it is open
+const PULSE_MAX_MS = 15 * 60 * 1000; // a tab left open stops asking after this long; tapping the vessel starts it again
+const DEVICE_KEY = 'gatherly.mine';
+const readDevice = () => {
+    try {
+        const list = JSON.parse(window.localStorage.getItem(DEVICE_KEY));
+        return Array.isArray(list) ? list.filter((x) => x && typeof x.t === 'string' && x.t.length === 32) : [];
+    } catch (e) {
+        return [];
+    }
+};
+const writeDevice = (list) => {
+    try {
+        window.localStorage.setItem(DEVICE_KEY, JSON.stringify(list.slice(-30)));
+    } catch (e) {
+        // private browsing: My events then needs the emailed link
+    }
+};
 
 const fmt = (opts) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...opts });
 const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
@@ -49,44 +87,16 @@ const avatar = (name) => 'https://api.dicebear.com/9.x/notionists/svg?background
 const people = (n) => (n >= 1000 ? (n / 1000).toFixed(1).replace('.0', '') + 'K+' : String(n));
 const speakerRow = (list) => list.map((p, k) => ({ key: k + '-' + p.name, name: p.name, designation: p.designation, avatar: p.photoUrl || avatar(p.name) }));
 
-const SHOW_TABS = [
-    { id: 'events', label: 'Pick an event', title: 'Events' },
-    { id: 'seat', label: 'Choose your seat', title: 'Choose your seat' },
-    { id: 'pay', label: 'Pay once', title: 'Checkout' },
-    { id: 'ticket', label: 'Show up', title: 'Your ticket' }
-];
-const DEMO_ROWS = ['A', 'B', 'C', 'D', 'E', 'F'];
-const YOURS = ['D5', 'D6'];
-const TAKEN = ['A3', 'A4', 'A7', 'B2', 'B5', 'B6', 'B9', 'C1', 'C4', 'C8', 'C9', 'D2', 'D8', 'E3', 'E4', 'E7'];
-
-/*SHOWPATH*/
-// The showcase outline for a box W x H: the top T px hold a bump B px wide (centred, corner radius br) that joins
-// the body (corner radius r) through concave curves of radius f.
-const showPath = (W, H, T, B, r = 28, br = 22, f = 26) => {
-    const x0 = (W - B) / 2;
-    const x1 = x0 + B;
-    return [
-        `M${r} ${T}`,
-        `H${x0 - f}`,
-        `A${f} ${f} 0 0 0 ${x0} ${T - f}`,
-        `V${br}`,
-        `A${br} ${br} 0 0 1 ${x0 + br} 0`,
-        `H${x1 - br}`,
-        `A${br} ${br} 0 0 1 ${x1} ${br}`,
-        `V${T - f}`,
-        `A${f} ${f} 0 0 0 ${x1 + f} ${T}`,
-        `H${W - r}`,
-        `A${r} ${r} 0 0 1 ${W} ${T + r}`,
-        `V${H - r}`,
-        `A${r} ${r} 0 0 1 ${W - r} ${H}`,
-        `H${r}`,
-        `A${r} ${r} 0 0 1 0 ${H - r}`,
-        `V${T + r}`,
-        `A${r} ${r} 0 0 1 ${r} ${T}`,
-        'Z'
-    ].join(' ');
+// the liquid in the event page's vessel takes the event type's colour
+const LIQUID = { green: '#0f3b27', orange: '#ff7036', lime: '#92ff55', ice: '#bff2f0', mint: '#cff1d2' };
+const fillWords = (share, full) => {
+    if (full) return 'Full house';
+    if (share >= 0.9) return 'Last few spots';
+    if (share >= 0.75) return 'Nearly full';
+    if (share >= 0.5) return 'Over half full';
+    if (share >= 0.2) return 'Filling up';
+    return 'Plenty of room';
 };
-/*END SHOWPATH*/
 
 const colorKey = (e) => (e.typeColor || 'Green').toLowerCase();
 const typeKey = (type) => (type || '').toLowerCase().replace(/[^a-z]/g, '');
@@ -94,19 +104,19 @@ const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFraction
 const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong. Please try again.';
 
 export default class GatherlySite extends LightningElement {
-    view = 'list'; // list | detail | book | pay | paylink | contact | done
+    view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | done
     loading = true;
     error;
     events = [];
     shapes = {}; // picture url -> "tall" | "wide", measured once it loads
-    filter = 'All';
+    heroArt = HERO_ART;
+    activeFilters = []; // set by the filter bar (c-gatherly-filters)
 
     event;
     step = 1;
     guest = { firstName: '', lastName: '', email: '', phone: '', company: '' };
     fieldErrors = {};
-    selectedSeats = [];
-    seatCount = 1;
+    seatCount = 1; // tickets wanted: guests choose how many, ticket numbers are handed out for them
     note = '';
     submitting = false;
     formError;
@@ -114,6 +124,18 @@ export default class GatherlySite extends LightningElement {
     checkout; // an open payment: { session, result }
     link; // the VIP pay-link page: { token, info }
     flash; // 'gone' | 'refund' | 'again' | undefined: special end screens
+    pulseTimer;
+    pulseSince; // when the current run of checks began
+    pulseAt; // when the numbers on the event page were last checked
+    pulsing = false;
+    mineRows = []; // My events: the bookings this device holds secrets for
+    mineEmail = ''; // which address's bookings are showing
+    mineLoading = false;
+    mineBadLink = false;
+    mineAsk = '';
+    mineAskError;
+    mineAsked = false;
+    mineAsking = false;
     secondsLeft = 0;
     timer;
     enq = { firstName: '', lastName: '', email: '', phone: '', company: '', message: '', eventId: '', website: '' };
@@ -129,11 +151,22 @@ export default class GatherlySite extends LightningElement {
     captchaOpen = false; // true only while Cloudflare is not sure and needs a click
 
     connectedCallback() {
+        loadFonts(this);
         const params = new URLSearchParams(window.location.search);
         const deepLink = params.get('event');
         const payToken = params.get('pay');
         if (payToken) {
             this.openPayLink(payToken);
+            return;
+        }
+        const ticketToken = params.get('ticket');
+        if (ticketToken) {
+            this.openTicket(ticketToken);
+            return;
+        }
+        const mineToken = params.get('mine');
+        if (mineToken) {
+            this.openMineLink(mineToken);
             return;
         }
         this.startCaptcha();
@@ -151,31 +184,9 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
-    renderedCallback() {
-        // the showcase only exists on the home page, so (re)attach whenever it appears
-        const show = this.template.querySelector('.show');
-        if (show === this.showEl) return;
-        this.showObserver?.disconnect();
-        this.showEl = show;
-        if (!show) return;
-        this.showObserver = new ResizeObserver(() => this.shapeShow());
-        this.showObserver.observe(show);
-        this.showObserver.observe(show.querySelector('.show__tabs'));
-        this.shapeShow();
-    }
-
-    /** Cut the showcase panel to its outline: rounded box with a bump for the tabs, as one exact SVG path. */
-    shapeShow() {
-        const tabs = this.showEl.querySelector('.show__tabs');
-        const W = this.showEl.offsetWidth;
-        const H = this.showEl.offsetHeight;
-        if (!W || !H) return;
-        this.showEl.style.clipPath = `path('${showPath(W, H, tabs.offsetHeight, tabs.offsetWidth)}')`;
-    }
-
     disconnectedCallback() {
-        this.showObserver?.disconnect();
         clearInterval(this.timer);
+        clearInterval(this.pulseTimer);
         window.removeEventListener('message', this.onCaptchaMessage);
         window.removeEventListener('message', this.onRzpMessage);
     }
@@ -231,12 +242,52 @@ export default class GatherlySite extends LightningElement {
             this.measure(this.event.imageUrls);
             this.view = 'detail';
             this.scrollTop();
+            this.startPulse();
         } catch (e) {
             this.error = errorText(e);
             this.view = 'list';
         } finally {
             this.loading = false;
         }
+    }
+
+    /**
+     * The filling vessel is live: while the event page is open the seat numbers are re-read every 20 seconds (not while the tab is hidden),
+     * and tapping the vessel checks at once. It stops by itself when the guest leaves the page, so a booking in progress never shifts.
+     */
+    startPulse() {
+        clearInterval(this.pulseTimer);
+        this.pulseAt = Date.now();
+        this.pulseSince = Date.now();
+        this.refreshPulse();
+        // eslint-disable-next-line @lwc/lwc/no-async-operation
+        this.pulseTimer = setInterval(() => {
+            if (this.view !== 'detail' || !this.event || Date.now() - this.pulseSince > PULSE_MAX_MS) {
+                clearInterval(this.pulseTimer);
+            } else if (!document.hidden) {
+                this.refreshPulse();
+            }
+        }, PULSE_MS);
+    }
+
+    async refreshPulse() {
+        const eventId = this.event?.id;
+        if (!eventId || this.pulsing) return;
+        this.pulsing = true;
+        try {
+            const p = await pulse({ eventId });
+            if (this.event?.id === eventId && this.view === 'detail') {
+                this.event = { ...this.event, ...p };
+                this.pulseAt = Date.now();
+            }
+        } catch (e) {
+            // keep what is on screen; the next check tries again
+        } finally {
+            this.pulsing = false;
+        }
+    }
+    handleVesselTap() {
+        this.startPulse(); // checks now, and restarts the 20 second checks if they had stopped
     }
 
     // ------------------------------------------------------------ views
@@ -259,121 +310,50 @@ export default class GatherlySite extends LightningElement {
     get isContact() {
         return this.view === 'contact';
     }
+    get isMine() {
+        return this.view === 'mine';
+    }
     get eventsNavClass() {
-        return `nav-link${this.view === 'contact' ? '' : ' nav-link--on'}`;
+        return `nav-link${this.view === 'contact' || this.view === 'mine' ? '' : ' nav-link--on'}`;
     }
     get contactNavClass() {
         return `nav-link${this.view === 'contact' ? ' nav-link--on' : ''}`;
     }
+    get mineNavClass() {
+        return `nav-link${this.view === 'mine' ? ' nav-link--on' : ''}`;
+    }
     get eventsNavCurrent() {
-        return this.view === 'contact' ? null : 'page';
+        return this.view === 'contact' || this.view === 'mine' ? null : 'page';
     }
     get contactNavCurrent() {
         return this.view === 'contact' ? 'page' : null;
+    }
+    get mineNavCurrent() {
+        return this.view === 'mine' ? 'page' : null;
     }
     get isPayLink() {
         return this.view === 'paylink';
     }
 
-    get filters() {
-        const types = ['All', ...new Set(this.events.map((e) => e.eventType).filter(Boolean))];
-        return types.map((t) => ({
-            label: t,
-            className: `tab${this.filter === t ? ' tab--on' : ''}`,
-            pressed: String(this.filter === t)
-        }));
+    // the events that pass the filter bar (all of them while no filter is set)
+    get matching() {
+        return applyFilters(this.events, this.activeFilters);
     }
-
+    get shown() {
+        return this.matching.length;
+    }
     get rows() {
-        return this.events.filter((e) => this.filter === 'All' || e.eventType === this.filter).map((e, i) => this.decorate(e, i));
+        return this.matching.map((e, i) => this.decorate(e, i));
     }
-
     get hasRows() {
-        return this.rows.length > 0;
+        return this.shown > 0;
+    }
+    /** True when the list is empty because of the filters (not because there are no events at all). */
+    get hasFiltered() {
+        return this.events.length > 0;
     }
 
-    // ------------------------------------------------------------ hero showcase
-
-    tab = 'events';
-
-    /** The green picture reaches the CSS as a variable, so the headline chip and the showcase panel share it. */
-    get heroStyle() {
-        return `--art:url("${HERO_ART}")`;
-    }
-
-    get showTabs() {
-        return SHOW_TABS.map((t, i) => ({
-            ...t,
-            n: i + 1,
-            className: `show__tab${this.tab === t.id ? ' show__tab--on' : ''}`,
-            selected: String(this.tab === t.id)
-        }));
-    }
-
-    pickTab(evt) {
-        this.tab = evt.currentTarget.dataset.tab;
-    }
-
-    get isTabEvents() {
-        return this.tab === 'events';
-    }
-    get isTabSeat() {
-        return this.tab === 'seat';
-    }
-    get isTabPay() {
-        return this.tab === 'pay';
-    }
-    get isTabTicket() {
-        return this.tab === 'ticket';
-    }
-
-    get showTitle() {
-        return SHOW_TABS.find((t) => t.id === this.tab).title;
-    }
-
-    /** The first stat row and table use the live events, so the picture is never out of date. */
-    get showStats() {
-        const sum = (key) => this.events.reduce((total, e) => total + (e[key] || 0), 0);
-        const ready = !this.loading;
-        return [
-            { label: 'Upcoming events', value: ready ? String(this.events.length) : '-' },
-            { label: 'Seats open', value: ready ? String(sum('publicSeatsLeft')) : '-' },
-            { label: 'Attendees', value: ready ? people(sum('attendees')) : '-' }
-        ];
-    }
-
-    get showEvents() {
-        return this.events.slice(0, 4).map((e) => this.decorate(e));
-    }
-
-    get showFirstName() {
-        return this.events.length ? this.events[0].name : 'Your event';
-    }
-
-    get showFirstWhen() {
-        if (!this.events.length) return 'Date and venue on your ticket';
-        const e = this.events[0];
-        return `${shortDate.format(new Date(e.startsAt))} · ${e.venueName}, ${e.city}`;
-    }
-
-    /** A sample room for the "choose your seat" tab: row D5 and D6 are yours, the back row is VIP. */
-    get showSeatRows() {
-        return DEMO_ROWS.map((letter) => ({
-            letter,
-            seats: Array.from({ length: 10 }, (_, i) => {
-                const id = `${letter}${i + 1}`;
-                const state = letter === 'F' ? 'vip' : YOURS.includes(id) ? 'pick' : TAKEN.includes(id) ? 'taken' : 'open';
-                return { key: id, className: `sh-seat sh-seat--${state}` };
-            })
-        }));
-    }
-
-    get heroLine() {
-        const n = this.heroCount;
-        return n === undefined ? 'Upcoming events, one place to book.' : `${n} upcoming ${n === 1 ? 'event' : 'events'}, one place to book.`;
-    }
-
-    /** Nav / hero buttons: scroll to a block on the home page (going home first if we are elsewhere). */
+    /** Nav buttons: scroll to a block on the home page (going home first if we are elsewhere). */
     jump(evt) {
         const id = evt.currentTarget.dataset.to;
         if (this.view !== 'list') this.goHome();
@@ -384,18 +364,13 @@ export default class GatherlySite extends LightningElement {
         }, 150);
     }
 
-    /** The big number in the hero card: how many events are on, once they have loaded. */
-    get heroCount() {
-        return this.loading ? undefined : this.events.length;
-    }
-
     decorate(e, i = 0) {
         const start = new Date(e.startsAt);
         const fill = e.capacity ? Math.round((100 * e.seatsFilled) / e.capacity) : 0;
         let status = 'On sale';
         let statusClass = 'status';
         if (e.isFull && e.specialRequests && e.vipSeatsLeft > 0) {
-            status = 'VIP seats open';
+            status = 'VIP tickets open';
             statusClass = 'status status--hot';
         } else if (e.isFull) {
             status = 'Sold out';
@@ -415,6 +390,20 @@ export default class GatherlySite extends LightningElement {
             statusClass,
             meterClass: `meter${e.isFull ? ' meter--full' : ''}`,
             meterStyle: `width:${Math.min(100, fill)}%`,
+            vesselKind: (e.vessel || 'Vessel').toLowerCase(),
+            vesselColor: LIQUID[colorKey(e)] || LIQUID.green,
+            fillShare: e.capacity ? Math.min(1, e.seatsBooked / e.capacity) : 0,
+            heldShare: e.capacity ? Math.min(1, e.seatsHeld / e.capacity) : 0,
+            fillTitle: e.isFull && (e.seatsHeld || e.seatsOffered) ? 'Full house, for now' : fillWords(e.capacity ? e.seatsBooked / e.capacity : 0, e.isFull),
+            fillText:
+                `${e.seatsBooked} of ${e.capacity} spots taken` +
+                (e.seatsHeld ? `, ${e.seatsHeld} being paid for right now` : '') +
+                (e.seatsOffered ? `, ${e.seatsOffered} offered to the waitlist` : ''),
+            releaseText: this.releaseLine(e),
+            waitlistText: e.waitlistSeats ? `${e.waitlistSeats} ${e.waitlistSeats === 1 ? 'person is' : 'people are'} waiting for a seat.` : '',
+            liveText: this.pulseAt ? `Live. Checked ${timeFmt.format(new Date(this.pulseAt))}. Tap the picture to check again.` : '',
+            busyClass: this.pulsing ? 'vessel-tap vessel-tap--busy' : 'vessel-tap',
+            fillLabel: `${e.seatsBooked} of ${e.capacity} spots taken`,
             tagClass: `tag tag--${typeKey(e.eventType)}`,
             lineClass: `type-line type-line--${colorKey(e)}`,
             mediaStyle: 'background:' + (GRADIENT[colorKey(e)] || GRADIENT.green),
@@ -438,8 +427,15 @@ export default class GatherlySite extends LightningElement {
         };
     }
 
-    handleFilter(evt) {
-        this.filter = evt.currentTarget.dataset.type;
+    handleFilters(evt) {
+        this.activeFilters = evt.detail;
+    }
+    scrollToEvents() {
+        const list = this.template.querySelector('.programme');
+        if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    clearFilters() {
+        this.template.querySelector('c-gatherly-filters').clear();
     }
 
     handleOpen(evt) {
@@ -507,7 +503,7 @@ export default class GatherlySite extends LightningElement {
     get availabilityTitle() {
         const e = this.event;
         if (!e) return '';
-        return e.isFull ? 'Fully booked' : `${e.publicSeatsLeft} of ${e.capacity} seats left`;
+        return e.isFull ? 'Fully booked' : `${e.publicSeatsLeft} of ${e.capacity} tickets left`;
     }
 
     get availabilityText() {
@@ -515,34 +511,42 @@ export default class GatherlySite extends LightningElement {
         if (!e) return '';
         if (!e.isFull) {
             return e.specialRequests
-                ? `${e.reservedVipSeats} extra VIP seats at the back open if every seat sells out. Each one needs our team's approval.`
-                : 'You choose your exact seats in the next step.';
+                ? `${e.reservedVipSeats} extra VIP tickets open if every regular ticket sells out. Each one needs our team's approval.`
+                : 'Choose how many tickets in the next step. We give you your ticket numbers.';
         }
         if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Every regular seat is taken, but ${e.vipSeatsLeft} extra VIP seat(s) at the back remain. Send a request and our team will review it.`;
+            return `Every regular ticket is taken, but ${e.vipSeatsLeft} extra VIP ticket(s) remain. Send a request and our team will review it.`;
         }
-        return `All ${e.capacity} seats are taken. Continue anyway and we'll put you on the interested list, so you hear first when we run it again.`;
+        return `All ${e.capacity} tickets are taken. Join the waitlist and, if a seat frees up, we email you a pay link. The first to pay gets it.`;
+    }
+
+    /** When the soonest held or offered seat may come back, in plain words. */
+    releaseLine(e) {
+        if (!e.nextRelease || !(e.seatsHeld || e.seatsOffered)) return '';
+        const mins = Math.max(1, Math.round((new Date(e.nextRelease).getTime() - Date.now()) / 60000));
+        const when = mins < 60 ? `${mins} minute${mins === 1 ? '' : 's'}` : `${Math.round(mins / 60)} hour${Math.round(mins / 60) === 1 ? '' : 's'}`;
+        if (!e.seatsHeld) return `Offers to the waitlist run out in about ${when}.`;
+        return e.isFull ? `If they do not pay, a seat may come back in about ${when}.` : `Held seats are given back in about ${when} if they are not paid for.`;
     }
 
     get ctaLabel() {
         const e = this.event;
-        if (!e || !e.isFull) return 'Choose seats';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Request a VIP seat';
-        return 'Continue anyway';
+        if (!e || !e.isFull) return 'Get tickets';
+        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Request a VIP ticket';
+        return 'Join the waitlist';
     }
 
     /** Short version of the paragraph above, shown when the button is hovered or focused. */
     get ctaTip() {
         const e = this.event;
         if (!e || !e.isFull) return '';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Regular seats are gone. Our team reviews requests for the extra VIP seats at the back.';
-        return "Sold out, not over. We'll add you to the interested list and tell you first when it's back.";
+        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Regular tickets are gone. Our team reviews requests for the extra VIP tickets.';
+        return "Sold out, not over. We'll add you to the waitlist and email you if a seat frees up.";
     }
 
     startBooking() {
         this.view = 'book';
         this.step = 1;
-        this.selectedSeats = [];
         this.seatCount = 1;
         this.note = '';
         this.formError = undefined;
@@ -610,64 +614,52 @@ export default class GatherlySite extends LightningElement {
         return Object.keys(errors).length === 0;
     }
 
+    // the most tickets one booking can hold: bookings stop at what is left, requests and interest at the usual limit
     get maxPick() {
-        return Math.min(this.event.maxSeats, this.event.publicSeatsLeft);
+        return this.isBookMode ? Math.min(this.event.maxSeats, this.event.publicSeatsLeft) : this.event.maxSeats;
     }
 
-    seatSort(a, b) {
-        // rows run A..Z, Aa..Za, Ab..Zb: order by lap (the lowercase part), then letter, then seat number
-        const part = (s) => s.match(/^([A-Z])([a-z]?)(\d+)$/) || [s, s, '', '0'];
-        const [, la, sa, na] = part(a);
-        const [, lb, sb, nb] = part(b);
-        return sa !== sb ? sa.localeCompare(sb) : la !== lb ? la.localeCompare(lb) : Number(na) - Number(nb);
+    get atMinTickets() {
+        return this.seatCount <= 1;
     }
-
-    get seatSummary() {
-        const n = this.selectedSeats.length;
-        if (!n) return 'No seats chosen yet';
-        return `${n} seat${n > 1 ? 's' : ''} · ${[...this.selectedSeats].sort(this.seatSort).join(', ')}`;
+    get atMaxTickets() {
+        return this.seatCount >= this.maxPick;
     }
-
-    handleSeatChange(evt) {
-        this.selectedSeats = evt.detail.selected;
-        this.formError = undefined;
+    handleFewer() {
+        if (!this.atMinTickets) this.seatCount -= 1;
     }
-
-    get seatCountOptions() {
-        return Array.from({ length: this.event.maxSeats }, (_, i) => ({
-            value: String(i + 1),
-            label: String(i + 1),
-            selected: i + 1 === this.seatCount
-        }));
-    }
-
-    handleSeatCount(evt) {
-        this.seatCount = Number(evt.target.value);
+    handleMore() {
+        if (!this.atMaxTickets) this.seatCount += 1;
     }
 
     handleNote(evt) {
         this.note = evt.target.value;
     }
 
+    get ticketHint() {
+        if (this.maxPick === 1) return "Only 1 ticket left. You'll get its number as soon as you book.";
+        return `Up to ${this.maxPick} per booking. You'll get your ticket numbers as soon as you book.`;
+    }
+
     get requestHint() {
         const e = this.event;
         if (this.isRequestMode) {
-            return `${e.vipSeatsLeft} VIP seat(s) left at the back. If approved, we email you a payment link, and the seat is yours once you pay.`;
+            return `${e.vipSeatsLeft} VIP ticket(s) left. If approved, we email you a payment link, and the ticket is yours once you pay.`;
         }
         if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Only ${e.vipSeatsLeft} VIP seat(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the interested list instead.`;
+            return `Only ${e.vipSeatsLeft} VIP ticket(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the waitlist instead.`;
         }
-        return "There are no seats left, so you'll join the interested list.";
+        return "There are no tickets left, so you'll join the waitlist.";
     }
 
     get isPaid() {
         return this.isBookMode && (this.event?.ticketPrice || 0) > 0;
     }
     get priceLine() {
-        return this.event && this.event.ticketPrice > 0 ? `${money(this.event.ticketPrice)} per seat` : '';
+        return this.event && this.event.ticketPrice > 0 ? `${money(this.event.ticketPrice)} per ticket` : '';
     }
     get total() {
-        return (this.event?.ticketPrice || 0) * this.selectedSeats.length;
+        return (this.event?.ticketPrice || 0) * this.seatCount;
     }
     get totalLabel() {
         return money(this.total);
@@ -676,12 +668,11 @@ export default class GatherlySite extends LightningElement {
     get finalLabel() {
         if (this.isBookMode) return this.isPaid ? `Pay ${this.totalLabel}` : 'Confirm booking';
         if (this.isRequestMode) return 'Send request';
-        return 'Join the interested list';
+        return 'Join the waitlist';
     }
 
     get reviewSeats() {
-        if (this.isBookMode) return [...this.selectedSeats].sort(this.seatSort).join(', ');
-        return `${this.seatCount} seat${this.seatCount > 1 ? 's' : ''} wanted`;
+        return `${this.seatCount} ticket${this.seatCount > 1 ? 's' : ''}`;
     }
 
     get guestName() {
@@ -691,10 +682,6 @@ export default class GatherlySite extends LightningElement {
     next() {
         this.formError = undefined;
         if (this.step === 1 && !this.validateDetails()) return;
-        if (this.step === 2 && this.isBookMode && this.selectedSeats.length === 0) {
-            this.formError = 'Choose at least one seat to continue.';
-            return;
-        }
         if (this.step === 1) {
             // lead first: from here on they are a lead for this event, whether or not they ever pay
             const guest = Object.fromEntries(Object.entries(this.guest).map(([k, v]) => [k, v.trim()]));
@@ -720,8 +707,9 @@ export default class GatherlySite extends LightningElement {
         const eventId = this.event.id;
         try {
             if (this.isBookMode) {
-                const co = await startCheckout({ eventId, guest, seats: this.selectedSeats });
+                const co = await startCheckout({ eventId, guest, tickets: this.seatCount });
                 if (co.state === 'PAY') {
+                    this.remember(co.result);
                     this.beginPayment(co);
                     return;
                 }
@@ -731,16 +719,16 @@ export default class GatherlySite extends LightningElement {
             } else {
                 this.result = await joinInterested({ eventId, guest, seats: this.seatCount });
             }
+            this.remember(this.result);
             this.view = 'done';
             this.scrollTop();
         } catch (e) {
             this.formError = errorText(e);
-            // someone may have just taken a seat: show the fresh map, keep the seats still free
+            // someone may have just taken tickets: show the fresh count and keep what still fits
             if (this.isBookMode) {
                 try {
                     this.event = await getEvent({ eventId });
-                    const taken = new Set(this.event.takenSeats);
-                    this.selectedSeats = this.selectedSeats.filter((s) => !taken.has(s));
+                    this.seatCount = Math.max(1, Math.min(this.seatCount, this.maxPick));
                     this.step = 2;
                 } catch (ignored) {
                     // keep the original message
@@ -906,7 +894,7 @@ export default class GatherlySite extends LightningElement {
             this.rzpFailReason = d.reason || 'The payment did not go through.';
         } else if (d.dismissed || d.error) {
             this.closeRzp();
-            this.formError = d.error || (this.rzpFailReason ? `${this.rzpFailReason} Your seats are still held, so you can try again.` : undefined);
+            this.formError = d.error || (this.rzpFailReason ? `${this.rzpFailReason} Your tickets are still held, so you can try again.` : undefined);
         }
     };
 
@@ -969,14 +957,66 @@ export default class GatherlySite extends LightningElement {
                     await this.openPayLink(this.link.token);
                 } else {
                     this.event = await getEvent({ eventId: this.event.id });
-                    this.selectedSeats = [];
                     this.view = 'book';
                     this.step = 2;
                 }
-                this.formError = 'The payment did not go through, so your seats were released. You can try again.';
+                this.formError = 'The payment did not go through, so your tickets were released. You can try again.';
             }
             this.scrollTop();
         }
+    }
+
+    // ------------------------------------------------------------ ticket (the page a QR code opens)
+
+    ticket; // undefined while it loads
+
+    async openTicket(token) {
+        this.view = 'ticket';
+        try {
+            this.ticket = await ticketInfo({ token });
+        } catch (e) {
+            this.ticket = { state: 'INVALID' };
+        }
+    }
+
+    get isTicket() {
+        return this.view === 'ticket';
+    }
+    get ticketLoading() {
+        return !this.ticket;
+    }
+    get ticketValid() {
+        return this.ticket?.state === 'VALID';
+    }
+    get ticketVoid() {
+        return this.ticket?.state === 'VOID';
+    }
+    get ticketInvalid() {
+        return this.ticket?.state === 'INVALID';
+    }
+    get ticketWhen() {
+        const d = this.ticket?.eventStart ? new Date(this.ticket.eventStart) : null;
+        return d ? `${longDate.format(d)} · ${timeFmt.format(d)}` : '';
+    }
+    get ticketAdmit() {
+        return `Admit ${this.ticket?.seats || 1}`;
+    }
+    /** The code is drawn here from its rows of 0 and 1: one small vector picture, sharp at any size, nothing to download. */
+    get ticketQr() {
+        const rows = this.ticket?.qrRows;
+        if (!rows) return '';
+        const edge = rows.length + 8; // 4 blank modules on every side
+        const cells = [];
+        rows.forEach((row, y) => {
+            for (let x = 0; x < row.length; x++) {
+                if (row[x] === '1') cells.push(`M${x + 4} ${y + 4}h1v1h-1z`);
+            }
+        });
+        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${edge} ${edge}" shape-rendering="crispEdges"><rect width="${edge}" height="${edge}" fill="#fff"/><path d="${cells.join('')}"/></svg>`;
+        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+    get hasTicketPicture() {
+        return Boolean(this.ticket?.qrRows);
     }
 
     // ------------------------------------------------------------ VIP pay link
@@ -1008,6 +1048,15 @@ export default class GatherlySite extends LightningElement {
     get linkPaid() {
         return this.linkInfo.state === 'PAID';
     }
+    get linkEyebrow() {
+        return this.linkIsOffer ? 'Gatherly · Waitlist' : 'Gatherly · VIP tickets';
+    }
+    get linkIsOffer() {
+        return this.linkInfo.isOffer === true;
+    }
+    get linkIsRequest() {
+        return !this.linkIsOffer;
+    }
     get linkExpired() {
         return this.linkInfo.state === 'EXPIRED';
     }
@@ -1019,7 +1068,7 @@ export default class GatherlySite extends LightningElement {
     }
     get linkSeatsText() {
         const n = this.linkInfo.seats;
-        return `${n} VIP seat${n > 1 ? 's' : ''}`;
+        return `${n} ${this.linkInfo.isVip ? 'VIP ' : ''}ticket${n > 1 ? 's' : ''}`;
     }
     get linkPayBy() {
         return this.linkInfo.payBy ? `${longDate.format(new Date(this.linkInfo.payBy))}, ${timeFmt.format(new Date(this.linkInfo.payBy))}` : '';
@@ -1053,7 +1102,7 @@ export default class GatherlySite extends LightningElement {
         this.submitting = true;
         try {
             await requestAgain({ token: this.link.token });
-            this.flash = 'again';
+            this.flash = this.linkIsOffer ? 'rejoined' : 'again';
             this.view = 'done';
         } catch (e) {
             this.formError = errorText(e);
@@ -1062,10 +1111,193 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    // ------------------------------------------------------------ my events
+
+    /** This device keeps the secret of a booking made on it (never the booking itself). */
+    remember(res) {
+        if (!res?.manageToken) return;
+        const email = (this.guest.email || '').trim().toLowerCase();
+        writeDevice([...readDevice().filter((x) => x.t !== res.manageToken), { t: res.manageToken, e: email }]);
+    }
+
+    async openMine() {
+        clearInterval(this.timer);
+        this.flash = undefined;
+        this.link = undefined;
+        this.mineBadLink = false;
+        this.mineAsked = false;
+        this.mineAskError = undefined;
+        this.view = 'mine';
+        this.scrollTop();
+        await this.loadMine();
+    }
+
+    /** Asks for exactly the bookings this device holds secrets for; secrets nobody recognises are dropped. */
+    async loadMine() {
+        const held = readDevice();
+        this.mineLoading = true;
+        try {
+            const res = held.length ? await myBookings({ tokens: held.map((x) => x.t) }) : { bookings: [] };
+            this.takeMine(res.bookings);
+            writeDevice(res.bookings.map((b) => ({ t: b.manageToken, e: (b.guestEmail || '').toLowerCase() })));
+        } catch (e) {
+            this.error = errorText(e);
+        } finally {
+            this.mineLoading = false;
+        }
+    }
+
+    takeMine(bookings) {
+        this.mineRows = bookings || [];
+        const emails = this.mineEmails;
+        if (!emails.includes(this.mineEmail)) this.mineEmail = emails[0] || '';
+    }
+
+    /** The one-time link from the email: this device then holds the secrets of that address's bookings. */
+    async openMineLink(token) {
+        this.view = 'mine';
+        this.mineLoading = true;
+        window.history.replaceState(null, '', window.location.pathname); // the link is used up: do not keep it in the address bar
+        try {
+            const res = await openMyEventsLink({ token });
+            if (res.ok) {
+                const known = readDevice().filter((x) => !res.bookings.some((b) => b.manageToken === x.t));
+                writeDevice([...known, ...res.bookings.map((b) => ({ t: b.manageToken, e: (b.guestEmail || '').toLowerCase() }))]);
+            } else {
+                this.mineBadLink = true;
+            }
+        } catch (e) {
+            this.mineBadLink = true;
+        }
+        await this.loadMine();
+    }
+
+    get mineEmails() {
+        return [...new Set(this.mineRows.map((b) => (b.guestEmail || '').toLowerCase()))].filter(Boolean);
+    }
+    get mineEmailOptions() {
+        return this.mineEmails.map((e) => ({ value: e, label: e, selected: e === this.mineEmail }));
+    }
+    get mineManyEmails() {
+        return this.mineEmails.length > 1;
+    }
+    get mineHasRows() {
+        return this.mineRows.length > 0;
+    }
+    get mineEmpty() {
+        return !this.mineLoading && !this.mineHasRows;
+    }
+    handleMineEmail(evt) {
+        this.mineEmail = evt.target.value;
+    }
+
+    mineCard(b) {
+        const when = `${longDate.format(new Date(b.eventStart))}, ${timeFmt.format(new Date(b.eventStart))}`;
+        const by = b.deadline ? `${longDate.format(new Date(b.deadline))}, ${timeFmt.format(new Date(b.deadline))}` : '';
+        const n = b.seats || 1;
+        const tickets = `${n} ${b.isVip ? 'VIP ' : ''}ticket${n > 1 ? 's' : ''}`;
+        const card = {
+            key: b.manageToken, eventId: b.eventId, name: b.eventName, when, venue: b.venue, tickets, reference: b.reference,
+            label: '', detail: '', tone: 'status', payToken: b.payToken, ticketToken: b.ticketToken
+        };
+        switch (b.status) {
+            case 'CONFIRMED':
+                card.label = 'Confirmed';
+                card.tone = 'status status--ok';
+                card.detail = b.seatLabels ? `Ticket numbers ${b.seatLabels}.` : '';
+                break;
+            case 'OFFER':
+                card.label = 'A seat is waiting';
+                card.tone = 'status status--hot';
+                card.detail = `Pay by ${by}. The first to pay gets it.`;
+                break;
+            case 'APPROVED':
+                card.label = 'Approved, pay to confirm';
+                card.tone = 'status status--hot';
+                card.detail = `Pay by ${by}. VIP tickets go to whoever pays first.`;
+                break;
+            case 'HOLD':
+                card.label = 'Payment in progress';
+                card.tone = 'status status--hot';
+                card.detail = `Your tickets are held until ${timeFmt.format(new Date(b.deadline))}. If the payment fails they go back on sale.`;
+                break;
+            case 'WAITLIST':
+                card.label = 'On the waitlist';
+                card.detail = b.position ? `You are number ${b.position} in line. We email you a pay link if a seat frees up.` : 'We email you a pay link if a seat frees up.';
+                break;
+            case 'REQUESTED':
+                card.label = 'Waiting for approval';
+                card.detail = 'Our team reads every VIP request and will email you.';
+                break;
+            case 'REJECTED':
+                card.label = 'Not approved';
+                break;
+            default:
+                card.label = 'Expired';
+                card.detail = b.eventOver ? '' : 'This one ran out before it was paid.';
+        }
+        card.hasPay = Boolean(b.payToken);
+        card.hasTicket = Boolean(b.ticketToken);
+        return card;
+    }
+    get mineShown() {
+        return this.mineRows.filter((b) => (b.guestEmail || '').toLowerCase() === this.mineEmail);
+    }
+    get mineUpcoming() {
+        return this.mineShown.filter((b) => !b.eventOver).map((b) => this.mineCard(b));
+    }
+    get minePast() {
+        return this.mineShown.filter((b) => b.eventOver).map((b) => this.mineCard(b));
+    }
+    get hasUpcoming() {
+        return this.mineUpcoming.length > 0;
+    }
+    get hasPast() {
+        return this.minePast.length > 0;
+    }
+
+    handleMinePay(evt) {
+        this.openPayLink(evt.currentTarget.dataset.token);
+    }
+    handleMineTicket(evt) {
+        this.openTicket(evt.currentTarget.dataset.token);
+    }
+    handleMineAsk(evt) {
+        this.mineAsk = evt.target.value;
+        this.mineAskError = undefined;
+    }
+    get mineAskClass() {
+        return this.mineAskError ? 'input input--error' : 'input';
+    }
+    /** Always the same answer, whether or not the address has booked: it shows nothing about who has. */
+    async sendMineLink() {
+        const email = this.mineAsk.trim();
+        if (!EMAIL.test(email)) {
+            this.mineAskError = 'Enter the email address you booked with.';
+            return;
+        }
+        this.mineAsking = true;
+        try {
+            await sendMyEventsLink({ email });
+        } catch (e) {
+            // the answer is the same either way
+        }
+        this.mineAsking = false;
+        this.mineAsked = true;
+    }
+    forgetDevice() {
+        writeDevice([]);
+        this.mineRows = [];
+        this.mineEmail = '';
+    }
+
     // ------------------------------------------------------------ done
 
     get doneConfirmed() {
         return !this.flash && this.result?.status === 'Confirmed';
+    }
+    get doneRejoined() {
+        return this.flash === 'rejoined';
     }
     get doneGone() {
         return this.flash === 'gone';
@@ -1087,6 +1319,9 @@ export default class GatherlySite extends LightningElement {
     }
     get doneSeats() {
         return (this.result?.seats || []).join(', ');
+    }
+    get doneAdmit() {
+        return `Admit ${(this.result?.seats || []).length || 1}`;
     }
 
     scrollTop() {

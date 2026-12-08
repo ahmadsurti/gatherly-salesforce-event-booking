@@ -4,7 +4,7 @@
 <tr><td style="background:#0f3b27;padding:28px 32px;color:#f7f9f7;">
 <div style="font-size:24px;font-family:Forum,Georgia,serif;">Gatherly</div>
 <div style="margin-top:18px;font-size:30px;font-family:Forum,Georgia,serif;font-weight:400;line-height:1.2;">{!Lead.Invite_Event_Name__c} is on</div></td></tr>
-<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;">Hi {!Lead.FirstName}, last time one of our events filled up before you could get a seat. You asked to hear first when we run something similar, so here it is.
+<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;">Hi {!Lead.FirstName}, last time one of our events filled up before you could get a ticket. You asked to hear first when we run something similar, so here it is.
 <table width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-top:1px solid #d9ebdc;">
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Event</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Lead.Invite_Event_Name__c}</td></tr>
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">When</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Lead.Invite_Event_Date__c}</td></tr>

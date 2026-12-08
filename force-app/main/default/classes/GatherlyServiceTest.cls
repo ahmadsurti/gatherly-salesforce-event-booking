@@ -336,9 +336,9 @@ private class GatherlyServiceTest {
         Product2 ai = GatherlyService.getEvent(ev('AI Night').Id);
         GatherlyService.Guest g = guest('Mia', 'mia@example.com');
 
-        GatherlyService.linkAsProspect(new Opportunity(), g, dinner);
-        GatherlyService.linkAsProspect(new Opportunity(), g, dinner); // same event again: reused
-        GatherlyService.linkAsProspect(new Opportunity(), g, ai); // another event: new lead
+        GatherlyService.leadFor(g, dinner);
+        GatherlyService.leadFor(g, dinner); // same event again: reused
+        GatherlyService.leadFor(g, ai); // another event: new lead
         List<Lead> leads = [SELECT Event_Interest__c FROM Lead WHERE Email = 'mia@example.com' ORDER BY CreatedDate];
         Assert.areEqual(2, leads.size(), 'one lead per person per event');
         Assert.areEqual(dinner.Id, leads[0].Event_Interest__c);
@@ -366,8 +366,8 @@ private class GatherlyServiceTest {
         Product2 dinner = [SELECT Type__c FROM Product2 WHERE Name = 'Founders Dinner'];
         update new Gatherly_Type__c(Id = dinner.Type__c, Lead_Queue__c = 'Test_Dinner_Team');
 
-        GatherlyService.linkAsProspect(new Opportunity(), guest('Q', 'q@example.com'), GatherlyService.getEvent(ev('Founders Dinner').Id));
-        GatherlyService.linkAsProspect(new Opportunity(), guest('N', 'n@example.com'), GatherlyService.getEvent(ev('AI Night').Id));
+        GatherlyService.leadFor(guest('Q', 'q@example.com'), GatherlyService.getEvent(ev('Founders Dinner').Id));
+        GatherlyService.leadFor(guest('N', 'n@example.com'), GatherlyService.getEvent(ev('AI Night').Id));
         Assert.areEqual(q.Id, [SELECT OwnerId FROM Lead WHERE Email = 'q@example.com'].OwnerId, 'Dinner leads go to the Dinner queue');
         Assert.areEqual(UserInfo.getUserId(), [SELECT OwnerId FROM Lead WHERE Email = 'n@example.com'].OwnerId, 'a type with no queue falls back to the event owner');
     }
@@ -411,7 +411,7 @@ private class GatherlyServiceTest {
     static void aLeadWithNoEventIsAdoptedByTheFirstEvent() {
         insert new Lead(LastName = 'Rep', Email = 'rep@example.com', Company = 'Acme');
         Product2 dinner = GatherlyService.getEvent(ev('Founders Dinner').Id);
-        GatherlyService.linkAsProspect(new Opportunity(), guest('Rep', 'rep@example.com'), dinner);
+        GatherlyService.leadFor(guest('Rep', 'rep@example.com'), dinner);
         Lead l = [SELECT Event_Interest__c FROM Lead WHERE Email = 'rep@example.com'];
         Assert.areEqual(dinner.Id, l.Event_Interest__c, 'a rep-made lead is adopted, not duplicated');
     }
@@ -585,8 +585,8 @@ private class GatherlyServiceTest {
         Assert.areEqual(1, v.speakers.size());
         Assert.areEqual('Sarah Chen', v.speakers[0].name);
         Assert.isNull(v.speakers[0].photoUrl, 'no photo uploaded: the site draws an avatar');
-        Assert.isNotNull(v.imageUrl, 'public link was created for the event picture');
-        Assert.isTrue(v.imageUrl.contains('download'));
+        Assert.isNotNull(v.imageUrls[0], 'public link was created for the event picture');
+        Assert.isTrue(v.imageUrls[0].contains('download'));
     }
 
     @IsTest

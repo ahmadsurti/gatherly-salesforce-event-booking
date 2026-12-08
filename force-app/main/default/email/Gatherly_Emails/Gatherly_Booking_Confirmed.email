@@ -4,14 +4,17 @@
 <tr><td style="background:#0f3b27;padding:28px 32px;color:#f7f9f7;">
 <div style="font-size:24px;font-family:Forum,Georgia,serif;">Gatherly</div>
 <div style="margin-top:18px;font-size:30px;font-family:Forum,Georgia,serif;font-weight:400;line-height:1.2;">You're going!</div></td></tr>
-<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;">Hi {!Opportunity.Guest_First_Name__c}, your seats are booked. See you there.
+<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;">Hi {!Opportunity.Guest_First_Name__c}, your tickets are booked. See you there.
 <table width="100%" cellpadding="0" cellspacing="0" style="margin:20px 0;border-top:1px solid #d9ebdc;">
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Event</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Event_Name__c}</td></tr>
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">When</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Event_When__c}</td></tr>
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Where</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Event_Venue__c}</td></tr>
-<tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Seats</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Seat_Labels__c}</td></tr>
+<tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Ticket numbers</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Seat_Labels__c}</td></tr>
 <tr><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;color:#5b7a6a;width:120px;">Booking ref</td><td style="padding:10px 0;border-bottom:1px solid #d9ebdc;font-weight:700;">{!Opportunity.Reference__c}</td></tr>
 </table>
-<a href="{!Opportunity.Event_Link__c}" style="display:inline-block;background:#92ff55;color:#0f3b27;text-decoration:none;font-family:Arial,sans-serif;font-weight:600;padding:13px 24px;border-radius:12px;">View event</a>
-<p style="margin-top:24px;color:#5b7a6a;font-size:13px;">Show this email or your booking reference at the entrance.</p></td></tr></table>
+<div style="text-align:center;margin:8px 0 4px;">
+<div style="display:inline-block;padding:10px;background:#ffffff;border:1px solid #d9ebdc;border-radius:12px;margin:0 auto 14px">{!Opportunity.Ticket_QR_Html__c}</div><br>
+<a href="{!Opportunity.Ticket_Link__c}" style="display:inline-block;background:#92ff55;color:#0f3b27;text-decoration:none;font-family:Arial,sans-serif;font-weight:600;padding:13px 24px;border-radius:12px;">Open your ticket</a>
+<p style="margin:14px 0 0;color:#5b7a6a;font-size:13px;">Show the code at the entrance. Your booking reference works too.</p></div>
+<p style="margin:24px 0 0;font-size:13px;"><a href="{!Opportunity.Event_Link__c}" style="color:#0f3b27;">View event</a></p></td></tr></table>
 <p style="color:#5b7a6a;font-size:12px;">Gatherly &middot; Where every event begins.</p></td></tr></table></body></html>

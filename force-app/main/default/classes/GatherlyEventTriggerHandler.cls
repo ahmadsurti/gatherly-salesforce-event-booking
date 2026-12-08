@@ -13,21 +13,9 @@ public with sharing class GatherlyEventTriggerHandler {
     public static Boolean requireImage = !Test.isRunningTest();
 
     private static void checkImages(List<Product2> events, Map<Id, Product2> oldMap) {
-        if (!requireImage) {
-            return;
-        }
-        List<Product2> publishing = new List<Product2>();
         for (Product2 e : events) {
             Product2 old = oldMap == null ? null : oldMap.get(e.Id);
-            if (e.Status__c == 'Published' && (old == null || old.Status__c != 'Published')) {
-                publishing.add(e);
-            }
-        }
-        if (publishing.isEmpty()) {
-            return;
-        }
-        for (Product2 e : publishing) {
-            if (String.isBlank(e.Image_URL__c)) {
+            if (requireImage && e.Status__c == 'Published' && (old == null || old.Status__c != 'Published') && String.isBlank(e.Image_URL__c)) {
                 e.addError(
                     'Every event needs a picture before it goes live. Save it as a Draft, upload a poster (1200 x 1500 px, portrait) under Files, plus an optional 1920 x 1080 banner, then publish.'
                 );

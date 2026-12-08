@@ -1,0 +1,4 @@
+/* Gatherly fonts (both Google Fonts, SIL Open Font Licence, so free for commercial use).
+   Loaded by c/gatherlyFonts (loadStyle). Forum = headings, Comfortaa = everything else (variable weight 300-700). */
+@font-face { font-family: 'Forum'; src: url('forum.woff2') format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Comfortaa'; src: url('comfortaa.woff2') format('woff2'); font-weight: 300 700; font-display: swap; }

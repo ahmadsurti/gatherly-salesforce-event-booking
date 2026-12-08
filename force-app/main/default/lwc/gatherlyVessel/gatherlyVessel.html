@@ -1,0 +1,22 @@
+<template>
+    <div class="vs" style={frameStyle} role="img" aria-label={ariaLabel}>
+        <div class="liquid" style={liquidStyle}>
+            <div class="layer layer--held" style={heldStyle}>
+                <svg class="layer__wave" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 q12.5 -6 25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 V12 H0 Z"></path></svg>
+                <div class="layer__body"></div>
+            </div>
+            <div class="layer layer--booked" style={bookedStyle}>
+                <svg class="layer__wave layer__wave--b" viewBox="0 0 200 12" preserveAspectRatio="none" aria-hidden="true"><path d="M0 6 q12.5 -6 25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 t25 0 V12 H0 Z"></path></svg>
+                <div class="layer__body"></div>
+            </div>
+        </div>
+        <svg class="steam-svg" viewBox={viewBox} preserveAspectRatio="none" aria-hidden="true">
+            <g class={steamClass} style={steamStyle}>
+                <path class="steam__line steam__line--1" d="M-26 0 q-12 -22 0 -44 t0 -44"></path>
+                <path class="steam__line steam__line--2" d="M0 0 q-12 -22 0 -44 t0 -44"></path>
+                <path class="steam__line steam__line--3" d="M26 0 q-12 -22 0 -44 t0 -44"></path>
+            </g>
+        </svg>
+        <img class="vs__ink" src={inkUrl} alt="" />
+    </div>
+</template>

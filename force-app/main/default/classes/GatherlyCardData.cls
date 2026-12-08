@@ -49,7 +49,7 @@ public without sharing class GatherlyCardData {
         }
 
         Map<String, Gatherly_Type__c> typeByName = new Map<String, Gatherly_Type__c>();
-        for (Gatherly_Type__c t : [SELECT Name, Catchphrase__c, Line_Color__c FROM Gatherly_Type__c WITH SYSTEM_MODE]) {
+        for (Gatherly_Type__c t : [SELECT Name, Catchphrase__c, Line_Color__c, Vessel__c FROM Gatherly_Type__c WITH SYSTEM_MODE]) {
             typeByName.put(t.Name, t);
         }
 
@@ -58,6 +58,7 @@ public without sharing class GatherlyCardData {
             if (type != null) {
                 v.typeCatch = type.Catchphrase__c;
                 v.typeColor = type.Line_Color__c;
+                v.vessel = type.Vessel__c;
             }
             v.attendees = attendees.containsKey(v.id) ? attendees.get(v.id) : 0;
             v.speakers = new List<SpeakerView>();

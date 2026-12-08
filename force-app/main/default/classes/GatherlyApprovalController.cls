@@ -133,9 +133,7 @@ public with sharing class GatherlyApprovalController {
 
     private static void assertCanDecide() {
         if (!canDecide()) {
-            AuraHandledException ex = new AuraHandledException('Only the Event Approver can decide special requests.');
-            ex.setMessage('Only the Event Approver can decide special requests.');
-            throw ex;
+            throw GatherlySiteController.toAura(new GatherlyService.GatherlyException('Only the Event Approver can decide special requests.'));
         }
     }
 }

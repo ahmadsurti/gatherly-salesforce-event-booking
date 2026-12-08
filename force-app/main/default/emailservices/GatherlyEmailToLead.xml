@@ -4,11 +4,6 @@
     <attachmentOption>None</attachmentOption>
     <authenticationFailureAction>Discard</authenticationFailureAction>
     <authorizationFailureAction>Discard</authorizationFailureAction>
-    <emailServicesAddresses>
-        <isActive>true</isActive>
-        <localPart>gatherly_leads</localPart>
-        <runAsUser>ahmadsurti.py.1dbdeb539cda@agentforce.com</runAsUser>
-    </emailServicesAddresses>
     <functionInactiveAction>Discard</functionInactiveAction>
     <functionName>GatherlyEmailToLead</functionName>
     <isActive>true</isActive>

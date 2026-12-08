@@ -44,6 +44,10 @@ public without sharing class GatherlyCheckout {
         public String guestName;
         @AuraEnabled
         public String reference;
+        @AuraEnabled
+        public Boolean isVip;
+        @AuraEnabled
+        public Boolean isOffer; // a seat offered from the waitlist, not an Approver's approval
     }
 
     private static final String PENDING = 'Pending Payment';
@@ -51,7 +55,7 @@ public without sharing class GatherlyCheckout {
 
     private static final String BOOKING_FIELDS =
         'Id, Event__c, StageName, Seats__c, Seat_Labels__c, Is_VIP__c, Hold_Expires__c, Approval_Expires__c, Pay_Token__c, Payment_Ref__c, ' +
-        'Reference__c, Needs_Refund__c, Gateway_Order_Id__c, Gateway_Payment_Id__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c';
+        'Reference__c, Waitlist_Offer__c, Wants_VIP__c, Needs_Refund__c, Gateway_Payment_Id__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c';
 
     // ---------------------------------------------------------------- 1. lead first
 
@@ -64,19 +68,27 @@ public without sharing class GatherlyCheckout {
     // ---------------------------------------------------------------- 2. public seats
 
     public static Checkout startPayment(Id eventId, GatherlyService.Guest guest, List<String> seatLabels) {
+        return start(eventId, guest, seatLabels, null);
+    }
+
+    /** The guest chose how many tickets, not which seats: the first free ticket numbers are held for them. */
+    public static Checkout startPayment(Id eventId, GatherlyService.Guest guest, Integer tickets) {
+        return start(eventId, guest, null, tickets);
+    }
+
+    private static Checkout start(Id eventId, GatherlyService.Guest guest, List<String> seatLabels, Integer tickets) {
         GatherlyService.Guest g = GatherlyService.clean(guest);
-        Set<String> wanted = new Set<String>(seatLabels == null ? new List<String>() : seatLabels);
-        GatherlyService.assertSeatCount(wanted.size());
-        if (seatLabels.size() != wanted.size()) {
-            throw new GatherlyService.GatherlyException('The same seat was selected twice.');
+        Set<String> wanted = seatLabels == null ? null : GatherlyService.wantedSeats(seatLabels);
+        if (wanted == null) {
+            GatherlyService.assertSeatCount(tickets);
         }
         Product2 preview = GatherlyService.getEvent(eventId);
-        Decimal amount = GatherlyPricing.ticketPrice(preview) * wanted.size();
+        Decimal amount = GatherlyPricing.ticketPrice(preview) * (wanted == null ? tickets : wanted.size());
         if (amount <= 0) {
             // free event: nothing to pay, book it straight away (still lead first, then converted)
             Checkout done = new Checkout();
             done.state = 'CONFIRMED';
-            done.result = GatherlyService.bookSeats(eventId, g, seatLabels);
+            done.result = wanted == null ? GatherlyService.bookTickets(eventId, g, tickets) : GatherlyService.bookSeats(eventId, g, seatLabels);
             return done;
         }
         Savepoint sp = Database.setSavepoint();
@@ -85,7 +97,7 @@ public without sharing class GatherlyCheckout {
             GatherlyService.assertOpen(e);
             releaseExpired(new Set<Id>{ eventId });
             e = GatherlyService.getEvent(eventId); // fresh numbers once expired holds are gone
-            List<String> sorted = GatherlyService.checkPublicSeats(e, wanted);
+            List<String> sorted = wanted == null ? GatherlyService.firstFreeSeats(e, tickets) : GatherlyService.checkPublicSeats(e, wanted);
 
             Opportunity o = GatherlyService.newBooking(e, g, PENDING, sorted.size());
             o.Lead__c = GatherlyService.leadFor(g, e);
@@ -97,7 +109,7 @@ public without sharing class GatherlyCheckout {
 
             Checkout c = new Checkout();
             c.state = 'PAY';
-            c.session = openSession(o, e, g, amount);
+            c.session = openSession(o, amount);
             c.result = GatherlyService.resultOf(o.Id, sorted);
             return c;
         } catch (Exception ex) {
@@ -110,7 +122,7 @@ public without sharing class GatherlyCheckout {
 
     public static PayInfo payInfo(String token) {
         PayInfo info = new PayInfo();
-        Opportunity o = byToken(token, false);
+        Opportunity o = find('Pay_Token__c', token, false);
         if (o == null) {
             info.state = 'INVALID';
             return info;
@@ -121,24 +133,23 @@ public without sharing class GatherlyCheckout {
         info.eventStart = e.Start__c;
         info.venue = e.Venue__r.Name + ', ' + e.Venue__r.City__c;
         info.seats = o.Seats__c.intValue();
-        info.amount = GatherlyPricing.vipPrice(e) * o.Seats__c;
+        info.amount = GatherlyPricing.seatPrice(e, o.Is_VIP__c) * o.Seats__c;
+        info.isVip = o.Is_VIP__c == true;
+        info.isOffer = o.Waitlist_Offer__c == true;
         info.payBy = o.Approval_Expires__c;
         info.guestName = o.Guest_First_Name__c;
         info.reference = o.Reference__c;
-        if (o.StageName == 'Confirmed') {
-            info.state = 'PAID';
-        } else if (isLive(o)) {
-            info.state = 'READY';
-        } else {
-            info.state = 'EXPIRED';
-        }
+        info.state = o.StageName == 'Confirmed' ? 'PAID' : (isLive(o) ? 'READY' : 'EXPIRED');
         return info;
     }
 
-    /** Each tap on the pay link: take VIP seats if some are free and open payment; otherwise the guest joins the interested list. */
+    /**
+     * Each tap on a pay link (a VIP approval or a waitlist offer): take the seats if some are free and open payment; otherwise the
+     * guest is back on the waitlist, in the same place in the queue.
+     */
     public static Checkout startVipPayment(String token) {
         Checkout c = new Checkout();
-        Opportunity o = byToken(token, true);
+        Opportunity o = find('Pay_Token__c', token, true);
         if (o == null) {
             c.state = 'INVALID';
             c.message = 'This payment link is not valid.';
@@ -148,7 +159,7 @@ public without sharing class GatherlyCheckout {
         try {
             Product2 e = GatherlyService.lockEvent(o.Event__c);
             releaseExpired(new Set<Id>{ e.Id });
-            o = byToken(token, true); // re-read: a lapsed hold may just have been released
+            o = find('Pay_Token__c', token, true); // re-read: a lapsed hold may just have been released
             if (o.StageName == 'Confirmed') {
                 c.state = 'CONFIRMED';
                 c.result = GatherlyService.resultOf(o.Id, labels(o));
@@ -160,31 +171,28 @@ public without sharing class GatherlyCheckout {
                 return c;
             }
             GatherlyService.assertOpen(e);
-            GatherlyService.Guest g = GatherlyService.guestOf(o);
+            Boolean vip = o.Is_VIP__c == true;
+            Decimal amount = GatherlyPricing.seatPrice(e, vip) * o.Seats__c;
             if (o.StageName == PENDING) {
                 // they already hold seats: just open payment again
                 c.state = 'PAY';
-                c.session = openSession(o, e, g, GatherlyPricing.vipPrice(e) * o.Seats__c);
+                c.session = openSession(o, amount);
                 c.result = GatherlyService.resultOf(o.Id, labels(o));
                 return c;
             }
-            e = GatherlyService.getEvent(e.Id);
-            Set<String> taken = GatherlyService.takenSeats(e.Id);
-            List<String> free = new List<String>();
-            for (String s : GatherlyService.vipSeats(e)) {
-                if (!taken.contains(s) && free.size() < o.Seats__c) {
-                    free.add(s);
-                }
-            }
+            List<String> free = vip ? GatherlyService.freeVipSeats(e, o.Seats__c) : GatherlyService.freePublicSeats(e, o.Seats__c.intValue());
             if (free.size() < o.Seats__c) {
-                // the VIP seats went to people who paid first: no payment is taken, they join the interested list
+                // the seats went to people who paid first: no payment is taken, and they wait in line again (a VIP guest is first in line for the next VIP seat)
                 o.StageName = 'Interested';
+                o.Wants_VIP__c = o.Wants_VIP__c == true || vip;
                 o.Is_VIP__c = false;
+                o.Waitlist_Offer__c = false;
                 o.Pay_Token__c = null;
                 o.Approval_Expires__c = null;
                 update as system o;
+                GatherlyService.repriceBooking(o.Id, GatherlyPricing.seatPrice(e, false));
                 c.state = 'GONE';
-                c.message = 'The VIP seats went to guests who paid first. We have added you to the interested list.';
+                c.message = 'Those seats went to guests who paid first. You are still on the waitlist, and we will email you if one frees up.';
                 return c;
             }
             o.StageName = PENDING;
@@ -193,14 +201,13 @@ public without sharing class GatherlyCheckout {
             o.Payment_Ref__c = GatherlyPayments.token();
             update as system o;
             GatherlyService.insertSeats(o.Id, e.Id, free, true);
-            Decimal amount = GatherlyPricing.vipPrice(e) * o.Seats__c;
             if (amount <= 0) {
                 c.state = 'CONFIRMED';
                 c.result = confirm(o.Payment_Ref__c);
                 return c;
             }
             c.state = 'PAY';
-            c.session = openSession(o, e, g, amount);
+            c.session = openSession(o, amount);
             c.result = GatherlyService.resultOf(o.Id, free);
             return c;
         } catch (Exception ex) {
@@ -211,9 +218,24 @@ public without sharing class GatherlyCheckout {
 
     /** The approval lapsed and the guest still wants in: back to the Approver's inbox. */
     public static void requestAgain(String token) {
-        Opportunity o = byToken(token, true);
+        Opportunity o = find('Pay_Token__c', token, true);
         if (o == null || o.StageName == 'Confirmed' || isLive(o)) {
             throw new GatherlyService.GatherlyException('Nothing to request again here.');
+        }
+        if (o.Waitlist_Offer__c == true) { // a waitlist offer that ran out: back on the waitlist, as a public ticket
+            Boolean wasVip = o.Is_VIP__c == true;
+            o.Wants_VIP__c = o.Wants_VIP__c == true || wasVip;
+            o.StageName = 'Interested';
+            o.Is_VIP__c = false;
+            o.Waitlist_Offer__c = false;
+            o.Pay_Token__c = null;
+            o.Approval_Expires__c = null;
+            o.Hold_Expires__c = null;
+            update as system o;
+            if (wasVip) {
+                GatherlyService.repriceBooking(o.Id, GatherlyPricing.seatPrice(GatherlyService.getEvent(o.Event__c), false));
+            }
+            return;
         }
         o.StageName = 'Requested';
         o.Is_VIP__c = true;
@@ -230,7 +252,7 @@ public without sharing class GatherlyCheckout {
      * Safe to call twice. A late payment confirms if its seats are still free, otherwise it is flagged for a refund.
      */
     public static GatherlyService.Result confirm(String ref) {
-        Opportunity o = byRef(ref);
+        Opportunity o = find('Payment_Ref__c', ref, true);
         if (o == null) {
             throw new GatherlyService.GatherlyException('Unknown payment reference.');
         }
@@ -246,15 +268,13 @@ public without sharing class GatherlyCheckout {
                 if (o.StageName != EXPIRED && o.StageName != 'Approved') {
                     throw new GatherlyService.GatherlyException('This payment does not match an open booking.');
                 }
-                Set<String> taken = GatherlyService.takenSeats(e.Id);
                 List<String> retake = new List<String>();
                 if (o.Is_VIP__c) {
-                    for (String s : GatherlyService.vipSeats(e)) {
-                        if (!taken.contains(s) && retake.size() < o.Seats__c) {
-                            retake.add(s);
-                        }
-                    }
+                    retake = GatherlyService.freeVipSeats(e, o.Seats__c);
+                } else if (seats.isEmpty()) {
+                    retake = GatherlyService.freePublicSeats(e, o.Seats__c.intValue()); // an offer holds no seats until it is paid
                 } else {
+                    Set<String> taken = GatherlyService.takenSeats(e.Id);
                     Set<String> layout = new Set<String>(GatherlyService.allSeats(e));
                     for (String s : seats) {
                         if (layout.contains(s) && !taken.contains(s)) {
@@ -289,16 +309,17 @@ public without sharing class GatherlyCheckout {
 
     /** The payment failed or was cancelled: free the seats now instead of waiting for the hold to run out. */
     public static void fail(String ref) {
-        Opportunity o = byRef(ref);
+        Opportunity o = find('Payment_Ref__c', ref, true);
         if (o != null && o.StageName == PENDING) {
-            Product2 e = GatherlyService.lockEvent(o.Event__c);
+            GatherlyService.lockEvent(o.Event__c);
             release(new List<Opportunity>{ o }, System.now());
+            GatherlyWaitlist.offer(new Set<Id>{ o.Event__c }); // the seat is free again: offer it to the waitlist now
         }
     }
 
     /** For redirect gateways: the page the guest returns to asks what happened. */
     public static GatherlyService.Result status(String ref) {
-        Opportunity o = byRef(ref);
+        Opportunity o = find('Payment_Ref__c', ref, true);
         if (o == null) {
             throw new GatherlyService.GatherlyException('Unknown payment reference.');
         }
@@ -333,18 +354,23 @@ public without sharing class GatherlyCheckout {
         Set<Id> holding = new Set<Id>();
         List<Opportunity> changes = new List<Opportunity>();
         for (Opportunity o : due) {
-            Boolean stillApproved = o.Is_VIP__c == true && o.Approval_Expires__c != null && o.Approval_Expires__c > now;
+            Boolean stillApproved = o.Approval_Expires__c != null && o.Approval_Expires__c > now; // a VIP approval or a waitlist offer that has not lapsed
             Opportunity c = new Opportunity(Id = o.Id, StageName = o.StageName == PENDING && stillApproved ? 'Approved' : EXPIRED, Hold_Expires__c = null);
             if (o.StageName == PENDING) {
                 holding.add(o.Id);
-                if (o.Is_VIP__c == true) {
-                    c.Seat_Labels__c = null; // a VIP booking gets whichever VIP seats are free when they next pay
+                if (o.Approval_Expires__c != null) {
+                    c.Seat_Labels__c = null; // an approval or offer gets whichever seats are free when they next pay
                 }
             }
             changes.add(c);
         }
         delete as system [SELECT Id FROM Booked_Seat__c WHERE Opportunity__c IN :holding WITH SYSTEM_MODE];
         update as system changes;
+        Set<Id> events = new Set<Id>();
+        for (Opportunity o : due) {
+            events.add(o.Event__c);
+        }
+        GatherlyWaitlist.offer(events); // seats that came back go to the next people in line at once, not at the next sweep
     }
 
     // ---------------------------------------------------------------- helpers
@@ -354,7 +380,7 @@ public without sharing class GatherlyCheckout {
      * callout after saving data in the same step): the test gateway is ready at once, a real gateway is called when the guest
      * taps Pay (gatewaySession).
      */
-    private static GatherlyPayments.Session openSession(Opportunity o, Product2 e, GatherlyService.Guest g, Decimal amount) {
+    private static GatherlyPayments.Session openSession(Opportunity o, Decimal amount) {
         GatherlyPayments.Session s = new GatherlyPayments.Session();
         s.mode = GatherlyPayments.isTestGateway() ? 'FAKE' : 'GATEWAY';
         s.ref = o.Payment_Ref__c;
@@ -365,14 +391,14 @@ public without sharing class GatherlyCheckout {
 
     /** The guest tapped Pay on a real gateway: what its payment window needs. */
     public static GatherlyPayments.Session gatewaySession(String ref) {
-        Opportunity o = peek(ref);
+        Opportunity o = find('Payment_Ref__c', ref, false);
         if (o == null || o.StageName != PENDING) {
             throw new GatherlyService.GatherlyException('This payment is no longer open. Please start your booking again.');
         }
         Product2 e = GatherlyService.getEvent(o.Event__c);
         GatherlyPayments.Order order = new GatherlyPayments.Order();
         order.ref = ref;
-        order.amount = (o.Is_VIP__c == true ? GatherlyPricing.vipPrice(e) : GatherlyPricing.ticketPrice(e)) * o.Seats__c;
+        order.amount = GatherlyPricing.seatPrice(e, o.Is_VIP__c) * o.Seats__c;
         order.description = e.Name + ' - ' + o.Seats__c.intValue() + ' seat(s)';
         order.guestName = o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c;
         order.guestEmail = o.Guest_Email__c;
@@ -387,26 +413,17 @@ public without sharing class GatherlyCheckout {
      * it is flagged Needs Refund instead. Safe to repeat.
      */
     public static void confirmPaid(String ref, String paymentId, Long paise, String currencyCode) {
-        Opportunity o = peek(ref);
+        Opportunity o = find('Payment_Ref__c', ref, false);
         if (o == null || o.StageName == 'Confirmed') {
             return;
         }
-        Product2 e = GatherlyService.getEvent(o.Event__c);
-        Decimal price = o.Is_VIP__c == true ? GatherlyPricing.vipPrice(e) : GatherlyPricing.ticketPrice(e);
+        Decimal price = GatherlyPricing.seatPrice(GatherlyService.getEvent(o.Event__c), o.Is_VIP__c);
         Long expected = (price * o.Seats__c * 100).setScale(0, RoundingMode.HALF_UP).longValue();
         Boolean right = paise == expected && currencyCode == 'INR';
         update as system new Opportunity(Id = o.Id, Gateway_Payment_Id__c = paymentId, Needs_Refund__c = right ? o.Needs_Refund__c : true);
         if (right) {
             confirm(ref);
         }
-    }
-
-    private static Opportunity peek(String ref) {
-        if (String.isBlank(ref) || ref.length() < 20) {
-            return null;
-        }
-        List<Opportunity> rows = Database.query('SELECT ' + BOOKING_FIELDS + ' FROM Opportunity WHERE Payment_Ref__c = :ref LIMIT 1', AccessLevel.SYSTEM_MODE);
-        return rows.isEmpty() ? null : rows[0];
     }
 
     private static List<String> labels(Opportunity o) {
@@ -423,25 +440,22 @@ public without sharing class GatherlyCheckout {
     private static Boolean isLive(Opportunity o) {
         Datetime now = System.now();
         if (o.StageName == PENDING) {
-            return o.Is_VIP__c == true ? o.Approval_Expires__c == null || o.Approval_Expires__c > now : o.Hold_Expires__c > now;
+            return o.Approval_Expires__c != null ? o.Approval_Expires__c > now : o.Hold_Expires__c > now;
         }
         return o.StageName == 'Approved' && o.Approval_Expires__c != null && o.Approval_Expires__c > now;
     }
 
-    private static Opportunity byToken(String token, Boolean lock) {
-        if (String.isBlank(token) || token.length() < 20) {
+    /**
+     * One booking found by its Pay_Token__c (VIP link) or Payment_Ref__c (payment), or null if the value is blank, too short to be
+     * real, or unknown. lock = hold the row until the end of the transaction. `field` is always one of the two constants above.
+     */
+    private static Opportunity find(String field, String value, Boolean lock) {
+        if (String.isBlank(value) || value.length() < 20) {
             return null;
         }
-        String q = 'SELECT ' + BOOKING_FIELDS + ' FROM Opportunity WHERE Pay_Token__c = :token LIMIT 1' + (lock ? ' FOR UPDATE' : '');
-        List<Opportunity> rows = Database.query(q, AccessLevel.SYSTEM_MODE);
-        return rows.isEmpty() ? null : rows[0];
-    }
-
-    private static Opportunity byRef(String ref) {
-        if (String.isBlank(ref) || ref.length() < 20) {
-            return null;
-        }
-        List<Opportunity> rows = Database.query('SELECT ' + BOOKING_FIELDS + ' FROM Opportunity WHERE Payment_Ref__c = :ref LIMIT 1 FOR UPDATE', AccessLevel.SYSTEM_MODE);
+        List<Opportunity> rows = Database.query(
+            'SELECT ' + BOOKING_FIELDS + ' FROM Opportunity WHERE ' + field + ' = :value LIMIT 1' + (lock ? ' FOR UPDATE' : ''), AccessLevel.SYSTEM_MODE
+        );
         return rows.isEmpty() ? null : rows[0];
     }
 }

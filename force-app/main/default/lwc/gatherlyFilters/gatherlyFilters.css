@@ -1,0 +1,339 @@
+@import 'c/gatherlyTheme';
+
+/* the bar has no box: the chips sit directly on the page */
+.bar {
+    position: relative;
+    z-index: 5; /* menus must float above the event cards below */
+}
+.row {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center; /* the chips are centred under the title */
+    align-items: center;
+    gap: 8px;
+}
+svg {
+    flex: none;
+    width: 14px;
+    height: 14px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+button,
+select,
+input {
+    font: inherit;
+    color: inherit;
+}
+button {
+    cursor: pointer;
+}
+button:focus-visible,
+.input:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+/* a chip: field | operator | value | x */
+.chipwrap {
+    position: relative;
+}
+.chip {
+    display: inline-flex;
+    align-items: stretch;
+    overflow: hidden;
+    background: var(--paper-2);
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    font-size: 0.86rem;
+    animation: rise 0.25s ease both;
+}
+.chip__field {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px 6px 12px;
+    font-weight: 600;
+    background: var(--mint);
+}
+.chip__part {
+    padding: 6px 10px;
+    background: none;
+    border: 0;
+    border-left: 1px solid var(--line-2);
+    color: var(--muted);
+}
+.chip__value {
+    font-weight: 600;
+    color: var(--ink);
+}
+.chip__part:hover,
+.chip__part[aria-expanded='true'] {
+    background: var(--lime);
+    color: var(--green);
+}
+.chip__x {
+    display: inline-flex;
+    align-items: center;
+    padding: 0 10px;
+    background: none;
+    border: 0;
+    border-left: 1px solid var(--line-2);
+    color: var(--muted);
+}
+.chip__x:hover {
+    background: var(--warn-wash);
+    color: var(--warn-ink);
+}
+
+.add {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    background: none;
+    border: 1px dashed var(--faint);
+    border-radius: 999px;
+    font-size: 0.86rem;
+    font-weight: 600;
+    color: var(--ink-2);
+}
+.add:hover,
+.add[aria-expanded='true'] {
+    border-style: solid;
+    border-color: var(--green);
+    background: var(--lime);
+    color: var(--green);
+}
+.clear {
+    padding: 6px 8px;
+    background: none;
+    border: 0;
+    font-size: 0.82rem;
+    color: var(--muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+.clear:hover {
+    color: var(--warn-ink);
+}
+
+/* menus (operator list, value editor, field list) */
+.menu {
+    position: absolute;
+    top: calc(100% + 8px);
+    left: 0;
+    z-index: 10;
+    display: grid;
+    gap: 10px;
+    width: min(320px, calc(100vw - 48px));
+    padding: 12px;
+    margin: 0;
+    list-style: none;
+    background: var(--card);
+    border: 1.5px solid var(--green);
+    border-radius: var(--r);
+    box-shadow: 4px 4px 0 var(--lime), var(--shadow);
+    font-size: 0.88rem;
+    animation: rise 0.18s ease both;
+}
+.menu--small {
+    width: 190px;
+    gap: 2px;
+    padding: 6px;
+}
+.menu--fields {
+    width: 270px;
+    gap: 2px;
+    padding: 6px;
+}
+.menu li {
+    list-style: none;
+}
+.options {
+    display: grid;
+    gap: 2px;
+    max-height: 240px;
+    padding: 0;
+    margin: 0;
+    overflow-y: auto;
+    list-style: none;
+}
+
+/* one row in a menu */
+.item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    padding: 7px 9px;
+    text-align: left;
+    background: none;
+    border: 0;
+    border-radius: 9px;
+}
+.item:hover {
+    background: var(--mint-wash);
+}
+.item--on {
+    background: var(--mint);
+    font-weight: 600;
+}
+.item__label {
+    flex: 1;
+}
+.item__hint {
+    font-size: 0.78rem;
+    color: var(--muted);
+}
+.item--field svg {
+    color: var(--ink-2);
+}
+.none {
+    padding: 8px 9px;
+    color: var(--muted);
+}
+.tick {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    border: 1.5px solid var(--faint);
+    border-radius: 5px;
+    background: var(--card);
+}
+.tick--round {
+    border-radius: 50%;
+}
+.item--on .tick {
+    border-color: var(--green);
+    background: var(--green) radial-gradient(circle, var(--lime) 0 3px, transparent 3.5px);
+}
+
+/* form bits inside the value editor */
+.input {
+    width: 100%;
+    padding: 7px 10px;
+    background: var(--paper);
+    border: 1px solid var(--line-2);
+    border-radius: 9px;
+}
+.input--n {
+    width: 64px;
+    text-align: center;
+}
+.input--unit {
+    width: auto;
+}
+.field {
+    display: grid;
+    gap: 4px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+.help {
+    font-size: 0.82rem;
+    color: var(--muted);
+}
+.sentence {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+.ranges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.pill {
+    padding: 5px 11px;
+    background: var(--card);
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    font-size: 0.82rem;
+}
+.pill:hover {
+    border-color: var(--green);
+    background: var(--mint-wash);
+}
+.pill--on {
+    background: var(--green);
+    border-color: var(--green);
+    color: var(--lime);
+}
+.pill--on:hover {
+    background: var(--green);
+}
+
+/* the two ways to choose dates: Roughly / Exactly */
+.seg {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 3px;
+    background: var(--track);
+    border-radius: 999px;
+}
+.seg__btn {
+    padding: 6px;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    font-weight: 600;
+    color: var(--muted);
+}
+.seg__btn--on {
+    background: var(--green);
+    color: var(--lime);
+}
+
+/* the count line is also a link that scrolls down to the events; its chevron bobs gently */
+.count__link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    background: none;
+    border: 0;
+    border-radius: 999px;
+    font-size: inherit;
+    color: inherit;
+    cursor: pointer;
+}
+.count__link:hover {
+    color: var(--green);
+}
+.count__link svg {
+    animation: bob 2s ease-in-out infinite;
+}
+@keyframes bob {
+    50% {
+        transform: translateY(3px);
+    }
+}
+@media (prefers-reduced-motion: reduce) {
+    .count__link svg {
+        animation: none;
+    }
+}
+.count {
+    min-height: 1.4em;
+    text-align: center;
+    margin-top: 10px;
+    font-size: 0.8rem;
+    color: var(--muted);
+}
+
+@media (max-width: 560px) {
+    .menu {
+        position: fixed;
+        top: auto;
+        right: 12px;
+        bottom: 12px;
+        left: 12px;
+        width: auto;
+        max-height: 70vh;
+        overflow-y: auto;
+    }
+}

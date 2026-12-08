@@ -262,4 +262,41 @@ private class GatherlyCheckoutTest {
         Assert.areEqual(7, GatherlyPayments.holdMinutes());
         Assert.areEqual(48, GatherlyPayments.approvalHours());
     }
+    @IsTest
+    static void guestsChooseHowManyTicketsAndTheNumbersAreHandedOut() {
+        Id dinner = ev('Paid Dinner');
+        GatherlyCheckout.Checkout a = GatherlyCheckout.startPayment(dinner, guest('Ann', 'ann@example.com'), 3);
+        Assert.areEqual('PAY', a.state);
+        Assert.areEqual('A1, A2, A3', booking(a.session.ref).Seat_Labels__c);
+        GatherlyCheckout.Checkout b = GatherlyCheckout.startPayment(dinner, guest('Bob', 'bob@example.com'), 2);
+        Assert.areEqual('A4, A5', booking(b.session.ref).Seat_Labels__c, 'the next guest continues where the first stopped');
+        GatherlyCheckout.fail(a.session.ref);
+        Assert.areEqual(new List<String>{ 'A1', 'A2' }, GatherlyService.bookTickets(dinner, guest('Cy', 'cy@example.com'), 2).seats, 'released numbers are reused');
+    }
+
+    @IsTest
+    static void askingForMoreTicketsThanAreLeftIsRefused() {
+        Id dinner = ev('Paid Dinner');
+        GatherlyService.bookTickets(dinner, guest('Fill', 'fill@example.com'), 8);
+        try {
+            GatherlyCheckout.startPayment(dinner, guest('Greedy', 'greedy@example.com'), 3);
+            Assert.fail('3 tickets should not fit when only 2 are left');
+        } catch (GatherlyService.GatherlyException ex) {
+            Assert.isTrue(ex.getMessage().contains('Only 2 tickets are left'), ex.getMessage());
+        }
+        GatherlyService.bookTickets(dinner, guest('Last', 'last@example.com'), 2);
+        try {
+            GatherlyCheckout.startPayment(dinner, guest('Late', 'late@example.com'), 1);
+            Assert.fail('a full event should refuse');
+        } catch (GatherlyService.GatherlyException ex) {
+            Assert.isTrue(ex.getMessage().contains('sold out'), ex.getMessage());
+        }
+    }
+
+    @IsTest
+    static void freeEventsConfirmAtOnceWithTicketNumbers() {
+        GatherlyCheckout.Checkout c = GatherlyCheckout.startPayment(ev('Free Meetup'), guest('Free', 'free2@example.com'), 2);
+        Assert.areEqual('CONFIRMED', c.state);
+        Assert.areEqual(new List<String>{ 'A1', 'A2' }, c.result.seats);
+    }
 }

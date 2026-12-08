@@ -1,3 +1,4 @@
+// Events are Products with Is_Event__c ticked. Only those go to GatherlyEventTriggerHandler (overlap check, VIP rules, price book entry, invites).
 trigger GatherlyProductTrigger on Product2(before insert, before update, after insert, after update) {
     List<Product2> events = new List<Product2>();
     for (Product2 p : Trigger.new) {

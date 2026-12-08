@@ -11,7 +11,7 @@ public without sharing class GatherlySiteController {
         for (Product2 e : [
             SELECT Id, Name, Status__c, Type_Name__c, Start__c, End__c, Description, Image_URL__c, Image_URLs__c, Tagline__c,
                 Special_Requests__c, Reserved_VIP_Seats__c, Ticket_Price__c, VIP_Price__c, Capacity__c, Public_Seats_Left__c, VIP_Seats_Left__c,
-                Seats_Booked__c, VIP_Seats_Given__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c
+                Seats_Booked__c, Seats_Held__c, VIP_Seats_Given__c, Interested_Seats__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c
             FROM Product2
             WHERE Is_Event__c = TRUE AND Status__c = 'Published' AND Start__c > :System.now()
             WITH SYSTEM_MODE ORDER BY Start__c
@@ -34,6 +34,62 @@ public without sharing class GatherlySiteController {
             GatherlyEventView view = new GatherlyEventView(e).withSeatMap(e);
             GatherlyCardData.fill(new List<GatherlyEventView>{ view });
             return view;
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
+    /** What changes while someone looks at an event page: the numbers behind the filling vessel. Small, so the page can ask every few seconds. */
+    public class Pulse {
+        @AuraEnabled
+        public Integer seatsBooked;
+        @AuraEnabled
+        public Integer seatsHeld; // paying right now
+        @AuraEnabled
+        public Integer seatsOffered; // offered to the waitlist, waiting for payment
+        @AuraEnabled
+        public Integer seatsFilled;
+        @AuraEnabled
+        public Integer publicSeatsLeft;
+        @AuraEnabled
+        public Integer vipSeatsLeft;
+        @AuraEnabled
+        public Integer waitlistSeats;
+        @AuraEnabled
+        public Boolean isFull;
+        @AuraEnabled
+        public Datetime nextRelease; // the soonest moment a held or offered seat may come back
+    }
+
+    @AuraEnabled
+    public static Pulse pulse(Id eventId) {
+        try {
+            GatherlyCheckout.releaseExpired(new Set<Id>{ eventId }); // lapsed holds free their seats, and the waitlist is offered them
+            Product2 e = GatherlyService.getEvent(eventId);
+            if (e.Status__c != 'Published') {
+                throw new GatherlyService.GatherlyException('This event is not available.');
+            }
+            GatherlyEventView v = new GatherlyEventView(e);
+            Pulse p = new Pulse();
+            p.seatsBooked = v.seatsBooked;
+            p.seatsHeld = v.seatsHeld;
+            p.seatsFilled = v.seatsFilled;
+            p.publicSeatsLeft = v.publicSeatsLeft;
+            p.vipSeatsLeft = v.vipSeatsLeft;
+            p.waitlistSeats = v.waitlistSeats;
+            p.isFull = v.isFull;
+            Datetime now = System.now();
+            p.seatsOffered = 0;
+            for (Opportunity o : [
+                SELECT Seats__c, Hold_Expires__c, Approval_Expires__c, StageName, Waitlist_Offer__c FROM Opportunity
+                WHERE Event__c = :eventId AND ((StageName = 'Pending Payment' AND Hold_Expires__c > :now) OR (StageName = 'Approved' AND Waitlist_Offer__c = TRUE AND Approval_Expires__c > :now))
+                WITH SYSTEM_MODE
+            ]) {
+                Datetime ends = o.StageName == 'Approved' ? o.Approval_Expires__c : o.Hold_Expires__c;
+                p.nextRelease = p.nextRelease == null || ends < p.nextRelease ? ends : p.nextRelease;
+                p.seatsOffered += o.StageName == 'Approved' ? o.Seats__c.intValue() : 0;
+            }
+            return p;
         } catch (Exception ex) {
             throw toAura(ex);
         }
@@ -78,9 +134,9 @@ public without sharing class GatherlySiteController {
     }
 
     @AuraEnabled
-    public static GatherlyCheckout.Checkout startCheckout(Id eventId, GatherlyService.Guest guest, List<String> seats) {
+    public static GatherlyCheckout.Checkout startCheckout(Id eventId, GatherlyService.Guest guest, Integer tickets) {
         try {
-            return GatherlyCheckout.startPayment(eventId, guest, seats);
+            return GatherlyCheckout.startPayment(eventId, guest, tickets);
         } catch (Exception ex) {
             throw toAura(ex);
         }
@@ -91,6 +147,15 @@ public without sharing class GatherlySiteController {
         try {
             GatherlyCheckout.releaseExpired(null);
             return GatherlyCheckout.payInfo(token);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
+    @AuraEnabled
+    public static GatherlyTicket.Info ticket(String token) {
+        try {
+            return GatherlyTicket.info(token);
         } catch (Exception ex) {
             throw toAura(ex);
         }
@@ -182,5 +247,31 @@ public without sharing class GatherlySiteController {
         AuraHandledException aura = new AuraHandledException(msg);
         aura.setMessage(msg);
         return aura;
+    }
+    /** My events: the bookings behind the secrets this device holds. Nothing else is ever looked up by email. */
+    @AuraEnabled
+    public static GatherlyMine.Mine myBookings(List<String> tokens) {
+        try {
+            GatherlyCheckout.releaseExpired(null);
+            return GatherlyMine.forTokens(tokens);
+        } catch (Exception e) {
+            throw toAura(e);
+        }
+    }
+
+    /** A new device asks for a link. The answer is always the same, so it cannot be used to find out who has booked. */
+    @AuraEnabled
+    public static void sendMyEventsLink(String email) {
+        GatherlyMine.requestLink(email);
+    }
+
+    /** Opens the one-time link from the email: this device then holds the bookings of that address. */
+    @AuraEnabled
+    public static GatherlyMine.Mine openMyEventsLink(String token) {
+        try {
+            return GatherlyMine.openLink(token);
+        } catch (Exception e) {
+            throw toAura(e);
+        }
     }
 }

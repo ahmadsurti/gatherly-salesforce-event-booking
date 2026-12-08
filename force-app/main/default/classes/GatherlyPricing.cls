@@ -66,4 +66,9 @@ public without sharing class GatherlyPricing {
     public static Decimal vipPrice(Product2 e) {
         return e.VIP_Price__c == null ? 0 : e.VIP_Price__c;
     }
+
+    /** The price of one seat: the VIP price for a VIP booking, otherwise the ticket price. */
+    public static Decimal seatPrice(Product2 e, Boolean vip) {
+        return vip == true ? vipPrice(e) : ticketPrice(e);
+    }
 }

@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Access_Link_Sent__c</fullName><label>My Events Link Sent</label><inlineHelpText>When a My events link was last asked for. Limits how often one email address can ask.</inlineHelpText><type>DateTime</type><required>false</required></CustomField>

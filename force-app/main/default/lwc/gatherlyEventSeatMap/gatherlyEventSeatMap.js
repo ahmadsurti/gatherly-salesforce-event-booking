@@ -1,5 +1,5 @@
 import { LightningElement, api } from 'lwc';
-import { loadStyle } from 'lightning/platformResourceLoader';
+import { loadFonts } from 'c/gatherlyFonts';
 import getSeatMap from '@salesforce/apex/GatherlySeatMapController.getSeatMap';
 
 /** Seat map card for Venue and Gatherly Event record pages. Hover a seat to see who booked it. */
@@ -10,7 +10,7 @@ export default class GatherlyEventSeatMap extends LightningElement {
     loading = true;
 
     connectedCallback() {
-        loadStyle(this, 'https://fonts.googleapis.com/css2?family=Comfortaa:wght@300..700&family=Forum&display=swap').catch(() => {});
+        loadFonts(this);
         this.load();
     }
 

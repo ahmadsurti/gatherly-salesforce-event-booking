@@ -1,3 +1,4 @@
+// Tests for the website contact form (GatherlyEnquiry, GatherlyCaptcha) and Email-to-Lead (GatherlyEmailLeadHandler). Cloudflare is mocked.
 @IsTest
 private class GatherlyEnquiryTest {
     class CaptchaMock implements HttpCalloutMock {

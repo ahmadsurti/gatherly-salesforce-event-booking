@@ -4,7 +4,6 @@ public without sharing class GatherlyPayments {
     public class Order {
         public String ref;
         public Decimal amount;
-        public String currencyCode = 'INR';
         public String description;
         public String guestName;
         public String guestEmail;
@@ -12,14 +11,12 @@ public without sharing class GatherlyPayments {
         public Datetime expiresAt; // the gateway session should expire together with the seat hold
     }
 
-    /** What the site needs to take the guest to payment. mode FAKE = the built-in test page; REDIRECT = go to url. */
+    /** What the site needs to take the guest to payment. mode FAKE = the built-in test page; GATEWAY / RAZORPAY = a real payment window. */
     public class Session {
         @AuraEnabled
         public String mode;
         @AuraEnabled
         public String ref;
-        @AuraEnabled
-        public String url;
         @AuraEnabled
         public Decimal amount;
         @AuraEnabled
@@ -54,6 +51,26 @@ public without sharing class GatherlyPayments {
     public static Integer approvalHours() {
         Decimal d = settings()?.Approval_Hours__c;
         return d == null ? 48 : d.intValue();
+    }
+
+    private static Decimal hoursUntil(Datetime eventStart) {
+        return (eventStart.getTime() - System.now().getTime()) / 3600000.0;
+    }
+
+    /** A VIP approval lasts the usual hours, but never past one hour before the event starts (a link for tomorrow's event must not outlive it). */
+    public static Datetime approvalExpiry(Datetime eventStart) {
+        Decimal hours = Math.min(approvalHours(), hoursUntil(eventStart) - 1);
+        return System.now().addMinutes(Math.max(5, (hours * 60).intValue()));
+    }
+
+    /**
+     * How long someone offered a freed seat from the waitlist has to pay: 24 hours when the event is more than 3 days away,
+     * 6 hours inside 3 days, 1 hour on the last day, and never past the start of the event.
+     */
+    public static Datetime offerExpiry(Datetime eventStart) {
+        Decimal left = hoursUntil(eventStart);
+        Decimal hours = left > 72 ? 24 : (left > 24 ? 6 : 1);
+        return System.now().addMinutes(Math.max(5, (Math.min(hours, left - 0.5) * 60).intValue()));
     }
 
     @TestVisible

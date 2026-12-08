@@ -1,3 +1,4 @@
+// Tests for the Razorpay flow: the webhook signature check, the amount check, and what happens on a wrong amount.
 @IsTest
 private class GatherlyRazorpayTest {
     @TestSetup

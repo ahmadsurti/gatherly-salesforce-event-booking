@@ -61,8 +61,7 @@
 }
 
 .brand__logo {
-    width: 28px;
-    height: 30px;
+    font-size: 30px;
     color: var(--green);
 }
 
@@ -117,562 +116,10 @@
     font-weight: 600;
 }
 
-/* === HERO === */
-.hero {
-    position: relative;
-    isolation: isolate;
-    margin-bottom: 72px;
-    /* the green picture; the showcase panel paints it once, so tabs and panel are one piece */
-    --paint: linear-gradient(rgba(10, 42, 27, 0.1), rgba(10, 42, 27, 0.1)), var(--art) center / cover;
-}
-
-/* faint grid behind the headline, fading out towards the edges */
-.hero::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -40px -24px auto;
-    height: 560px;
-    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
-    background-size: 64px 64px;
-    -webkit-mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 75%);
-    mask-image: radial-gradient(ellipse 60% 70% at 50% 30%, #000 25%, transparent 75%);
-}
-
-.hero__text {
-    max-width: 860px;
-    margin: 0 auto;
-    padding: 28px 0 0;
-    text-align: center;
-}
-
-.hero__title {
-    font: 400 clamp(40px, 6.2vw, 80px) / 1.04 var(--display);
-    letter-spacing: -0.015em;
-    text-wrap: balance;
-}
-
-/* the last word wears the green picture, tilted a little like a sticker */
-.hero__chip {
-    display: inline-block;
-    margin: 0 0.02em;
-    padding: 0 0.16em 0.05em;
-    border-radius: 0.2em;
-    color: var(--white);
-    background: linear-gradient(rgba(10, 42, 27, 0.36), rgba(10, 42, 27, 0.36)), var(--art) center / cover;
-    box-shadow:
-        inset 0 0 0 1px rgba(255, 255, 255, 0.35),
-        0 0.14em 0.5em -0.12em rgba(15, 59, 39, 0.5);
-    text-shadow: 0 1px 14px rgba(10, 42, 27, 0.55);
-    transform: rotate(-1.2deg);
-}
-
-.hero__lede {
-    max-width: 520px;
-    margin: 24px auto 0;
-    font-size: 16px;
-    color: var(--ink-2);
-}
-
-.hero__cta {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px;
-    margin-top: 28px;
-}
-
 .btn--sm {
     min-height: 40px;
     padding: 0 18px;
     font-size: 13px;
-}
-
-.info__title {
-    margin-bottom: 24px;
-    font: 400 clamp(28px, 3.4vw, 40px) / 1.1 var(--display);
-    scroll-margin-top: 90px;
-}
-
-/* === HERO SHOWCASE === */
-/* One box carries the picture. Its outline, the rounded panel with a bump on top for the tabs, is an SVG path
-   that the component draws to fit (see shapeShow in the JS), so the curves stay exact at every width.
-   The inset below is only what shows for a moment before the path is drawn. */
-.show {
-    position: relative;
-    margin-top: 64px;
-    padding-top: 58px;
-    border-radius: 28px;
-    background: var(--paint);
-    clip-path: inset(58px 0 0 0 round 28px);
-    scroll-margin-top: 80px;
-}
-
-.show__tabs {
-    position: absolute;
-    top: 0;
-    left: 50%;
-    z-index: 2;
-    display: flex;
-    gap: 6px;
-    height: 58px;
-    padding: 12px 14px 12px;
-    transform: translateX(-50%);
-}
-
-.show__tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 14px 0 8px;
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    border-radius: 10px;
-    background: rgba(10, 42, 27, 0.5);
-    font: 700 13px/1 var(--sans);
-    color: var(--white);
-    white-space: nowrap;
-    cursor: pointer;
-    backdrop-filter: blur(6px);
-    transition:
-        background-color 0.15s ease,
-        color 0.15s ease;
-}
-
-.show__tab:hover {
-    background: rgba(10, 42, 27, 0.7);
-}
-
-.show__tab--on,
-.show__tab--on:hover {
-    background: var(--white);
-    border-color: var(--white);
-    color: var(--green);
-}
-
-.show__n {
-    display: grid;
-    place-items: center;
-    width: 22px;
-    height: 22px;
-    border-radius: 7px;
-    background: var(--green);
-    font-size: 11px;
-    color: var(--lime);
-}
-
-.show__stage {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    height: clamp(400px, 46vw, 560px);
-    padding: clamp(20px, 4vw, 56px) clamp(14px, 6vw, 84px) 0;
-    overflow: hidden;
-}
-
-/* the app window: sits in a frosted rim with a deep soft shadow, and its bottom sinks into shade */
-.win {
-    position: relative;
-    width: 100%;
-    max-width: 960px;
-    height: 100%;
-    border-radius: 16px 16px 0 0;
-    background: #fff;
-    box-shadow:
-        0 0 0 1px rgba(255, 255, 255, 0.7),
-        0 0 0 10px rgba(255, 255, 255, 0.26),
-        0 0 0 11px rgba(255, 255, 255, 0.42),
-        0 28px 60px -8px rgba(5, 25, 15, 0.5),
-        0 10px 24px -6px rgba(5, 25, 15, 0.3);
-    overflow: hidden;
-}
-
-/* the rows near the bottom darken to grey-green, like the reference, instead of fading out */
-.win::after {
-    content: '';
-    position: absolute;
-    inset: auto 0 0;
-    height: 55%;
-    background: linear-gradient(to bottom, rgba(10, 42, 27, 0) 0%, rgba(10, 42, 27, 0.22) 45%, rgba(10, 42, 27, 0.62) 100%);
-    pointer-events: none;
-}
-
-.win__bar {
-    display: flex;
-    align-items: center;
-    gap: 16px;
-    height: 54px;
-    padding: 0 20px;
-    border-bottom: 1px solid var(--line);
-}
-
-.win__brand {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    font: 400 17px/1 var(--display);
-    color: var(--green);
-}
-
-.win__logo {
-    width: 17px;
-    height: 19px;
-    color: var(--green);
-}
-
-.win__title {
-    flex: 1;
-    padding-left: 16px;
-    border-left: 1px solid var(--line);
-    font: 700 13px/1 var(--sans);
-    color: var(--ink);
-}
-
-.win__search {
-    min-width: 170px;
-    padding: 9px 14px;
-    border: 1px solid var(--line-2);
-    border-radius: 999px;
-    font-size: 12px;
-    line-height: 1;
-    color: var(--faint);
-}
-
-.win__body {
-    padding: 22px 22px 0;
-}
-
-.sh-stats {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 12px;
-    margin-bottom: 18px;
-}
-
-.sh-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 14px 16px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-}
-
-.sh-stat__label {
-    font-size: 12px;
-    color: var(--muted);
-}
-
-.sh-stat__num {
-    font: 400 30px/1 var(--display);
-    color: var(--green);
-}
-
-.sh-table {
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    overflow: hidden;
-}
-
-.sh-row {
-    display: grid;
-    grid-template-columns: 2.2fr 1fr 1.4fr 0.8fr;
-    gap: 12px;
-    align-items: center;
-    padding: 13px 16px;
-    border-top: 1px solid var(--line);
-    font-size: 13px;
-    color: var(--ink-2);
-}
-
-.sh-row:first-child {
-    border-top: 0;
-}
-
-.sh-row--head {
-    padding: 10px 16px;
-    background: var(--mint-wash);
-    font: 700 11px/1.3 var(--sans);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-}
-
-.sh-row > span {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-
-.sh-name {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font-weight: 700;
-    color: var(--ink);
-}
-
-.sh-name .type-line,
-.sh-ticket__main .type-line {
-    flex: none;
-    width: 44px;
-}
-
-/* seats, checkout and ticket tabs share a two-column layout */
-.sh-split {
-    display: grid;
-    grid-template-columns: 1.5fr 1fr;
-    gap: 18px;
-    align-items: start;
-}
-
-.sh-map {
-    padding: 16px 18px 14px;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-}
-
-.sh-stage {
-    display: block;
-    margin: 0 auto 14px;
-    width: 62%;
-    padding: 6px 0;
-    border-radius: 0 0 40px 40px;
-    background: var(--mint);
-    text-align: center;
-    font: 700 10px/1 var(--sans);
-    letter-spacing: 0.14em;
-    text-transform: uppercase;
-    color: var(--green);
-}
-
-.sh-seats {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    margin-bottom: 6px;
-}
-
-.sh-seats__letter {
-    width: 14px;
-    font: 700 10px/1 var(--sans);
-    color: var(--faint);
-}
-
-.sh-seat {
-    flex: 1;
-    max-width: 30px;
-    height: 22px;
-    border-radius: 6px 6px 4px 4px;
-    background: var(--mint);
-}
-
-.sh-seat--taken {
-    background: var(--track);
-}
-
-.sh-seat--pick {
-    background: var(--lime);
-    box-shadow: inset 0 0 0 2px var(--green);
-}
-
-.sh-seat--vip {
-    background: var(--orange);
-}
-
-.sh-legend {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: center;
-    gap: 6px 8px;
-    margin-top: 12px;
-    font-size: 11px;
-    color: var(--muted);
-}
-
-.sh-key {
-    width: 10px;
-    height: 10px;
-    margin-left: 8px;
-    border-radius: 3px;
-    background: var(--mint);
-}
-
-.sh-key:first-child {
-    margin-left: 0;
-}
-
-.sh-key--pick {
-    background: var(--lime);
-    box-shadow: inset 0 0 0 1.5px var(--green);
-}
-
-.sh-key--taken {
-    background: var(--track);
-}
-
-.sh-key--vip {
-    background: var(--orange);
-}
-
-.sh-card {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 18px;
-    border-radius: 14px;
-    background: var(--green);
-    color: var(--white);
-}
-
-.sh-card .eyebrow {
-    color: var(--mint);
-}
-
-.sh-card__big {
-    font: 400 38px/1 var(--display);
-    color: var(--lime);
-}
-
-.sh-card__text {
-    font-size: 13px;
-    color: var(--mint);
-}
-
-.sh-btn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 38px;
-    margin-top: 8px;
-    padding: 0 18px;
-    border-radius: 999px;
-    background: var(--lime);
-    font: 700 13px/1 var(--sans);
-    color: var(--green);
-}
-
-.sh-facts {
-    margin: 0;
-    border: 1px solid var(--line);
-    border-radius: 14px;
-    overflow: hidden;
-}
-
-.sh-facts > div {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 14px 16px;
-    border-top: 1px solid var(--line);
-    font-size: 13px;
-}
-
-.sh-facts > div:first-child {
-    border-top: 0;
-}
-
-.sh-facts dt {
-    color: var(--muted);
-}
-
-.sh-facts dd {
-    margin: 0;
-    font-weight: 700;
-    text-align: right;
-    color: var(--ink);
-}
-
-.sh-ticket {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    max-width: 640px;
-    margin: 6px auto 0;
-    border: 1px solid var(--line-2);
-    border-radius: 16px;
-    overflow: hidden;
-}
-
-.sh-ticket__main {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-    padding: 20px 22px;
-    font-size: 13px;
-    color: var(--ink-2);
-}
-
-.sh-ticket__main strong {
-    font: 400 26px/1.1 var(--display);
-    color: var(--ink);
-}
-
-.sh-stamp {
-    margin-top: 6px;
-    padding: 7px 14px;
-    border-radius: 999px;
-    background: var(--lime);
-    font: 700 12px/1 var(--sans);
-    color: var(--green);
-}
-
-.sh-ticket__stub {
-    display: flex;
-    flex-direction: column;
-    gap: 4px;
-    min-width: 150px;
-    padding: 20px 22px;
-    border-left: 2px dashed var(--line-2);
-    background: var(--mint-wash);
-    font-size: 11px;
-    color: var(--muted);
-}
-
-.sh-ticket__stub strong {
-    margin-bottom: 8px;
-    font-size: 15px;
-    color: var(--ink);
-}
-
-.sh-note {
-    margin-top: 16px;
-    text-align: center;
-    font-size: 13px;
-    color: var(--muted);
-}
-
-@media (max-width: 860px) {
-    /* no bump on small screens: a plain rounded panel, the tabs scroll along its top */
-    .show {
-        padding-top: 0;
-        border-radius: 22px;
-        clip-path: none !important;
-        overflow: hidden;
-    }
-    .show__tabs {
-        position: relative;
-        left: auto;
-        height: auto;
-        padding: 12px;
-        transform: none;
-        overflow-x: auto;
-        scrollbar-width: none;
-    }
-    .show__tab {
-        min-height: 40px;
-    }
-    .show__stage {
-        height: 420px;
-    }
-    .sh-split {
-        grid-template-columns: 1fr;
-    }
-    .win__search {
-        display: none;
-    }
 }
 
 @media (max-width: 760px) {
@@ -682,9 +129,6 @@
     }
     .nav {
         gap: 18px;
-    }
-    .nav-link[data-to] {
-        display: none;
     }
 }
 
@@ -698,40 +142,6 @@
     .nav {
         justify-content: flex-end;
     }
-    .win__body {
-        padding: 16px 14px 0;
-    }
-    .sh-stats {
-        gap: 8px;
-    }
-    .sh-stat {
-        padding: 10px 12px;
-    }
-    .sh-stat__label {
-        font-size: 10px;
-    }
-    .sh-stat__num {
-        font-size: 24px;
-    }
-    .sh-row {
-        grid-template-columns: 1.8fr 1fr 0.7fr;
-    }
-    .sh-row > span:nth-child(3) {
-        display: none;
-    }
-    .sh-ticket {
-        grid-template-columns: 1fr;
-    }
-    .sh-ticket__stub {
-        border-left: 0;
-        border-top: 2px dashed var(--line-2);
-    }
-}
-
-/* === (old) HERO CARD === */
-.hero-card {
-    display: block;
-    margin-bottom: 48px;
 }
 
 .display {
@@ -759,47 +169,57 @@
     color: var(--ink-2);
 }
 
-/* === FILTER TABS === */
-.tabs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 20px;
+/* === HOME HERO: one centred line, the filter chips, the illustration. Empty space does the rest. === */
+.hero {
+    padding-top: clamp(0px, 2vw, 16px); /* .main already has 40px of padding above */
+    margin-bottom: 0; /* the figures stand right on the first event card */
+    text-align: center;
+    scroll-margin-top: 90px;
 }
 
-.tab {
-    min-height: 40px;
-    padding: 0 18px;
-    border: 1px solid var(--line-2);
-    border-radius: 999px;
-    background: var(--white);
-    font: 600 13px/1 var(--sans);
-    color: var(--ink-2);
-    cursor: pointer;
-    transition:
-        background-color 0.15s ease,
-        border-color 0.15s ease,
-        color 0.15s ease;
+/* one line that scales with the screen (about 11 letters wide per em, so 6vw always fits) */
+.hero__title {
+    font-size: clamp(20px, 6vw, 50px);
+    font-weight: 400;
+    line-height: 1.1;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
 }
 
-.tab:hover {
-    border-color: var(--green);
+/* the g of "gather" is the small cursive g (branding/g_cursive.svg), sized so its bowl matches the letters */
+.gword__g {
+    width: 0.84em;
+    height: 1em;
+    margin-right: 0.02em;
+    vertical-align: -0.54em;
     color: var(--green);
 }
 
-.tab--on {
-    background: var(--green);
-    border-color: var(--green);
-    color: var(--lime);
+.hero__filters {
+    display: block;
+    margin-top: 28px;
 }
 
-.tab--on:hover {
-    color: var(--lime);
+/* the figures stand on the top edge of the first event card. Their height follows the screen, so on most screens a slice
+   of that first card (about 80px) shows below them: that peek is what tells people to scroll. */
+.hero__art {
+    display: block;
+    width: 100%;
+    max-width: 640px;
+    height: auto; /* narrow screens: as tall as the width allows... */
+    max-height: clamp(200px, calc(100svh - 450px), 400px); /* ...tall screens: capped so an 80px peek of the first card stays visible (450 = everything above + 80) */
+    margin: 28px auto -2px; /* -2px: the feet overlap the card's border line */
+    object-fit: contain;
+    object-position: bottom;
+    position: relative; /* paint above the card edge */
+    z-index: 1;
+    pointer-events: none;
 }
+
 
 /* === EVENT CARDS === */
 .programme {
+    scroll-margin-top: 90px;
     display: flex;
     flex-direction: column;
     gap: 28px;
@@ -1260,6 +680,10 @@
     color: var(--muted);
 }
 
+.empty .btn {
+    margin-top: 16px;
+}
+
 /* === DETAIL === */
 .detail {
     display: grid;
@@ -1386,12 +810,83 @@
     }
 }
 
-.map-panel {
+/* "Did you know?" and the filling vessel, side by side under the event details */
+.insight {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr;
+    gap: 24px;
     margin-top: 56px;
-    padding: 36px;
+}
+
+.insight__card {
+    display: flex;
+    flex-direction: column;
+    padding: 32px;
     border: 1px solid var(--line);
     border-radius: var(--r-lg);
     background: var(--white);
+}
+
+.quip-eyebrow {
+    font: 700 11px/1 var(--sans);
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.insight__vessel {
+    display: block;
+    flex: none;
+    height: 340px;
+    margin: 18px 0;
+}
+
+.vessel-tap {
+    display: block;
+    width: 100%;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    transition: transform 0.15s ease, opacity 0.2s ease;
+}
+
+.vessel-tap:active {
+    transform: scale(0.985);
+}
+
+.vessel-tap:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 4px;
+    border-radius: var(--r);
+}
+
+.vessel-tap--busy {
+    opacity: 0.8;
+}
+
+.insight__join {
+    margin-top: 16px;
+}
+
+.insight__live {
+    margin-top: 14px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.insight__title {
+    font: 400 28px/1.1 var(--display);
+    letter-spacing: -0.01em;
+    color: var(--green);
+}
+
+.insight__text {
+    margin-top: 6px;
+    font-size: 14px;
+    color: var(--ink-2);
 }
 
 .section-head {
@@ -1550,6 +1045,54 @@ textarea.input {
     resize: vertical;
 }
 
+/* ticket count: a plain minus / number / plus, no native dropdown */
+.stepper {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    background: var(--white);
+}
+
+.stepper__btn {
+    width: 40px;
+    height: 40px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--accent-wash);
+    color: var(--green);
+    font: 600 20px/1 var(--sans);
+    cursor: pointer;
+    transition:
+        background 0.15s ease,
+        color 0.15s ease;
+}
+
+.stepper__btn:hover:not(:disabled) {
+    background: var(--green);
+    color: var(--lime);
+}
+
+.stepper__btn:focus-visible {
+    outline: 2px solid var(--green);
+    outline-offset: 2px;
+}
+
+.stepper__btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+}
+
+.stepper__n {
+    min-width: 44px;
+    text-align: center;
+    font: 400 24px/1 var(--display);
+    color: var(--ink);
+}
+
 .hint {
     margin: 20px 0;
     font-size: 14px;
@@ -1601,6 +1144,94 @@ textarea.input {
 .actions--start {
     justify-content: flex-start;
     margin-top: 40px;
+}
+
+/* === MY EVENTS === */
+.mine__who {
+    max-width: 360px;
+    margin-top: 8px;
+}
+
+.mine__list {
+    list-style: none;
+    margin: 32px 0 0;
+    padding: 0;
+}
+
+.mine__item {
+    padding: 22px 0;
+    border-top: 1px solid var(--line);
+}
+
+.mine__item--past {
+    opacity: 0.7;
+}
+
+.mine__top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+}
+
+.mine__name {
+    margin: 0;
+    font-family: var(--display);
+    font-size: 26px;
+    font-weight: 400;
+    line-height: 1.2;
+}
+
+.mine__meta {
+    margin: 4px 0 0;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.mine__detail {
+    margin: 12px 0 0;
+    font-size: 14px;
+    line-height: 1.5;
+}
+
+.mine .actions--start {
+    margin-top: 16px;
+}
+
+.mine__past {
+    margin-top: 40px;
+}
+
+.mine__ask {
+    margin-top: 48px;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+}
+
+.mine__ask .eyebrow {
+    margin-bottom: 8px;
+}
+
+.mine__ask .field {
+    max-width: 420px;
+    margin-top: 16px;
+}
+
+.status {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.status--ok {
+    color: var(--green);
+}
+
+.status--hot {
+    color: var(--orange-ink);
 }
 
 /* === DONE === */
@@ -1720,10 +1351,117 @@ textarea.input {
     margin-top: 28px;
 }
 
-/* === FOOTER (navy, like the brand lockup) === */
+/* === TICKET PAGE (what the QR code opens): one tall card, made to be read from an arm's length === */
+.pass-wrap {
+    max-width: 440px;
+    margin: 0 auto;
+}
+
+.pass-note {
+    padding: 80px 0;
+    text-align: center;
+    color: var(--muted);
+}
+
+.pass {
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--white);
+    box-shadow: var(--shadow);
+    animation: rise 0.6s ease both;
+}
+
+.pass__top {
+    padding: 28px 28px 30px;
+    background: var(--green);
+    color: var(--white);
+}
+
+.pass__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 400 20px var(--display);
+    color: var(--lime);
+}
+
+.pass__vip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--orange);
+    font: 700 11px var(--sans);
+    letter-spacing: 0.08em;
+    color: var(--green);
+}
+
+.pass__event {
+    margin: 18px 0 10px;
+    font: 400 34px/1.1 var(--display);
+    letter-spacing: -0.01em;
+    color: var(--white);
+}
+
+.pass__line {
+    font-size: 15px;
+    color: var(--ice);
+}
+
+/* the tear line between the heading and the code */
+.pass__code {
+    position: relative;
+    padding: 30px 28px 24px;
+    border-top: 2px dashed var(--line-2);
+    text-align: center;
+}
+
+.pass__qr {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto 18px;
+}
+
+.pass__ref {
+    font: 700 26px var(--sans);
+    letter-spacing: 0.08em;
+    color: var(--ink);
+}
+
+.pass__facts {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0 28px 22px;
+    text-align: center;
+}
+
+.pass__facts dt {
+    font: 700 11px var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.pass__facts dd {
+    margin: 3px 0 0;
+    font: 700 17px var(--sans);
+}
+
+.pass__admit {
+    padding: 16px;
+    background: var(--lime);
+    text-align: center;
+    font: 400 28px var(--display);
+    color: var(--green);
+}
+
+/* === FOOTER (green) === */
 .footer {
     background: var(--green);
     color: var(--ice);
+    margin-top: 32px; /* air above the green band, whatever card sits last on the page */
+    padding: 20px 0;
 }
 
 .footer__inner {
@@ -1745,8 +1483,7 @@ textarea.input {
 }
 
 .footer__logo {
-    width: 22px;
-    height: 24px;
+    font-size: 26px;
     color: var(--lime);
 }
 
@@ -1828,8 +1565,16 @@ textarea.input {
     .seats-panel {
         position: static;
     }
-    .map-panel {
-        padding: 20px 12px;
+    .insight {
+        grid-template-columns: 1fr;
+        gap: 16px;
+        margin-top: 40px;
+    }
+    .insight__card {
+        padding: 24px 20px;
+    }
+    .insight__vessel {
+        height: 300px;
     }
     .form {
         padding: 24px 18px;

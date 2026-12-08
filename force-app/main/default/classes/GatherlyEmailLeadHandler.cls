@@ -13,10 +13,10 @@ global without sharing class GatherlyEmailLeadHandler implements Messaging.Inbou
                 return result;
             }
             GatherlyService.Guest g = new GatherlyService.Guest();
-            List<String> name = String.isBlank(email.fromName) ? new List<String>() : email.fromName.trim().split('\\s+');
+            String full = String.isBlank(email.fromName) ? '' : email.fromName.normalizeSpace(); // "Jo van Smith": first name Jo, last name van Smith
             g.email = sender;
-            g.firstName = name.size() > 1 ? name[0] : null;
-            g.lastName = name.size() > 1 ? String.join(rest(name), ' ') : (name.size() == 1 ? name[0] : sender.substringBefore('@'));
+            g.firstName = full.contains(' ') ? full.substringBefore(' ') : null;
+            g.lastName = full.contains(' ') ? full.substringAfter(' ') : (full == '' ? sender.substringBefore('@') : full);
             String body = email.plainTextBody;
             if (String.isBlank(body) && String.isNotBlank(email.htmlBody)) {
                 body = email.htmlBody.replaceAll('<[^>]+>', ' ').replaceAll('\\s+', ' ');
@@ -27,14 +27,6 @@ global without sharing class GatherlyEmailLeadHandler implements Messaging.Inbou
             System.debug(LoggingLevel.ERROR, 'Email-to-Lead skipped: ' + ex.getMessage());
         }
         return result;
-    }
-
-    private static List<String> rest(List<String> parts) {
-        List<String> out = new List<String>();
-        for (Integer i = 1; i < parts.size(); i++) {
-            out.add(parts[i]);
-        }
-        return out;
     }
 
     private static Boolean isAutomatic(Messaging.InboundEmail email) {

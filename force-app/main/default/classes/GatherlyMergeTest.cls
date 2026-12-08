@@ -1,3 +1,4 @@
+// Tests for GatherlyMergeHandler: merging Leads, Contacts and Accounts keeps the losing email, phone and name.
 @IsTest
 private class GatherlyMergeTest {
     private static Database.DMLOptions soft() {

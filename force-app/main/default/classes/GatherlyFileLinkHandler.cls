@@ -25,18 +25,10 @@ public without sharing class GatherlyFileLinkHandler {
         return out;
     }
 
-    public static void afterInsert(List<ContentDocumentLink> links) {
+    /** A File was attached to a record or removed from one (the link row is new or gone). */
+    public static void afterLinkChange(List<ContentDocumentLink> links) {
         Set<Id> ids = new Set<Id>();
         for (ContentDocumentLink l : links) {
-            ids.add(l.LinkedEntityId);
-        }
-        restamp(relevant(ids));
-    }
-
-    /** A File was removed from a record (the link row is gone). */
-    public static void afterLinkDelete(List<ContentDocumentLink> oldLinks) {
-        Set<Id> ids = new Set<Id>();
-        for (ContentDocumentLink l : oldLinks) {
             ids.add(l.LinkedEntityId);
         }
         restamp(relevant(ids));
@@ -110,7 +102,7 @@ public without sharing class GatherlyFileLinkHandler {
 
         Map<Id, List<String>> urlsByEntity = new Map<Id, List<String>>();
         for (ContentDocumentLink l : all) {
-            String url = docIds.contains(l.ContentDocumentId) ? urlByDoc.get(l.ContentDocumentId) : null;
+            String url = urlByDoc.get(l.ContentDocumentId); // only image Files have an entry
             if (url != null) {
                 if (!urlsByEntity.containsKey(l.LinkedEntityId)) {
                     urlsByEntity.put(l.LinkedEntityId, new List<String>());

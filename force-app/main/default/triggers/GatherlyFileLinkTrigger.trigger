@@ -1,7 +1,4 @@
+// A File is attached to or removed from an event/speaker: refresh its public picture links. Logic: GatherlyFileLinkHandler.
 trigger GatherlyFileLinkTrigger on ContentDocumentLink(after insert, after delete) {
-    if (Trigger.isInsert) {
-        GatherlyFileLinkHandler.afterInsert(Trigger.new);
-    } else {
-        GatherlyFileLinkHandler.afterLinkDelete(Trigger.old);
-    }
+    GatherlyFileLinkHandler.afterLinkChange(Trigger.isInsert ? Trigger.new : Trigger.old);
 }

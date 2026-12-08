@@ -1,127 +1,21 @@
 :host {
     display: inline-block;
-    line-height: 0;
-    --g-track: 0.14;
-    --g-speed: 2.4s;
 }
 
-svg {
-    display: block;
-    width: 100%;
-    height: 100%;
+.mark {
+    display: inline-flex;
+    align-items: baseline;
+    font: 400 1em/1 'Forum', Georgia, serif;
+    letter-spacing: 0.01em;
+    white-space: nowrap;
 }
 
-.live {
-    display: none;
+/* the viewBox hugs the G (stroke included) exactly, so its size is its real size: as tall as Forum's capitals (0.68em) plus the
+   little round-letter overshoot, with its bottom sitting 0.012em under the baseline like the O or the C would */
+.mark__g {
+    height: 0.7em;
+    width: auto;
+    margin-right: 0.07em;
+    transform: translateY(0.012em);
+    overflow: visible; /* the viewBox hugs the glyph, so never let the browser crop an edge or corner */
 }
-
-.is-live .base {
-    opacity: var(--g-track);
-}
-
-.is-live .live {
-    display: block;
-}
-
-.pen {
-    stroke: #fff;
-    fill: none;
-    stroke-dasharray: 100 200;
-    stroke-dashoffset: 100;
-}
-
-.is-live .pen {
-    animation: var(--g-speed) linear infinite;
-}
-
-.is-live .stem {
-    animation-name: stem;
-}
-
-.is-live .wing {
-    animation-name: wing;
-}
-
-/* once: the same pen strokes, played a single time on load and left drawn */
-.is-once .base {
-    opacity: var(--g-track);
-}
-
-.is-once .live {
-    display: block;
-}
-
-.is-once .pen {
-    animation-duration: 1.7s;
-    animation-delay: 0.4s;
-    animation-timing-function: cubic-bezier(0.55, 0, 0.35, 1);
-    animation-fill-mode: both;
-}
-
-.is-once .stem {
-    animation-name: stem-in;
-}
-
-.is-once .wing {
-    animation-name: wing-in;
-    animation-delay: 0.8s;
-}
-
-@keyframes stem-in {
-    from {
-        stroke-dashoffset: 100;
-    }
-    to {
-        stroke-dashoffset: 0;
-    }
-}
-
-@keyframes wing-in {
-    from {
-        stroke-dashoffset: 100;
-    }
-    to {
-        stroke-dashoffset: 0;
-    }
-}
-
-/* draw: head runs to the tip. erase: tail follows it in the same direction. */
-@keyframes stem {
-    0% {
-        stroke-dashoffset: 100;
-        animation-timing-function: cubic-bezier(0.55, 0, 0.35, 1);
-    }
-    42% {
-        stroke-dashoffset: 0;
-    }
-    56% {
-        stroke-dashoffset: 0;
-        animation-timing-function: cubic-bezier(0.55, 0, 0.35, 1);
-    }
-    94%,
-    100% {
-        stroke-dashoffset: -100;
-    }
-}
-
-/* arrowhead opens from the tip, then folds back into it */
-@keyframes wing {
-    0%,
-    37% {
-        stroke-dashoffset: 100;
-        animation-timing-function: cubic-bezier(0.2, 0.7, 0.3, 1);
-    }
-    52% {
-        stroke-dashoffset: 0;
-    }
-    85% {
-        stroke-dashoffset: 0;
-        animation-timing-function: cubic-bezier(0.6, 0, 0.8, 0.4);
-    }
-    97%,
-    100% {
-        stroke-dashoffset: 100;
-    }
-}
-
-/* Deliberate exception: this small logo flourish keeps playing even when the system asks for reduced motion. */

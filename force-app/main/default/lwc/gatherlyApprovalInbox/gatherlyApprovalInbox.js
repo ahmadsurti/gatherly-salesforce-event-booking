@@ -1,6 +1,7 @@
+// "Gatherly Approvals" app home. Lists VIP requests; the Event Approver approves or rejects each one. Data: GatherlyApprovalController.
 import { LightningElement } from 'lwc';
 import { ShowToastEvent } from 'lightning/platformShowToastEvent';
-import { loadStyle } from 'lightning/platformResourceLoader';
+import { loadFonts } from 'c/gatherlyFonts';
 import getInbox from '@salesforce/apex/GatherlyApprovalController.getInbox';
 import approve from '@salesforce/apex/GatherlyApprovalController.approve';
 import reject from '@salesforce/apex/GatherlyApprovalController.reject';
@@ -16,7 +17,7 @@ export default class GatherlyApprovalInbox extends LightningElement {
     busyId;
 
     connectedCallback() {
-        loadStyle(this, 'https://fonts.googleapis.com/css2?family=Comfortaa:wght@300..700&family=Forum&display=swap').catch(() => {});
+        loadFonts(this);
         this.load();
     }
 

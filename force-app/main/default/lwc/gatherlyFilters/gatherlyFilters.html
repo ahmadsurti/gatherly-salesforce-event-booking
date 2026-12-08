@@ -1,0 +1,160 @@
+<template>
+    <section class="bar" onclick={markInside} onkeydown={handleKey} aria-label="Filter events">
+        <div class="row">
+            <template for:each={chips} for:item="c">
+                <div key={c.id} class="chipwrap">
+                    <div class="chip">
+                        <span class="chip__field">
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d={c.icon}></path></svg>{c.fieldLabel}
+                        </span>
+                        <button class="chip__part" data-id={c.id} data-part="op" aria-haspopup="menu" aria-expanded={c.opAria} onclick={toggleMenu}>{c.opLabel}</button>
+                        <button class="chip__part chip__value" data-id={c.id} data-part="val" aria-haspopup="dialog" aria-expanded={c.valAria} onclick={toggleMenu}>{c.valueLabel}</button>
+                        <button class="chip__x" data-id={c.id} aria-label={c.removeLabel} onclick={removeFilter}>
+                            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg>
+                        </button>
+                    </div>
+
+                    <!-- the operator menu: "is any of", "in the next", "between" ... -->
+                    <template lwc:if={c.opOpen}>
+                        <ul class="menu menu--small" role="menu">
+                            <template for:each={c.ops} for:item="o">
+                                <li key={o.value} role="none">
+                                    <button class={o.className} role="menuitemradio" aria-checked={o.checked} data-id={c.id} data-op={o.value} onclick={pickOp}>{o.label}</button>
+                                </li>
+                            </template>
+                        </ul>
+                    </template>
+
+                    <!-- the value editor. Its shape depends on the kind of field -->
+                    <template lwc:if={c.valOpen}>
+                        <div class="menu" role="dialog" aria-label={c.fieldLabel}>
+                            <template lwc:if={c.isList}>
+                                <template lwc:if={c.showSearch}>
+                                    <input class="input input--search" type="search" placeholder="Search" value={search} oninput={onSearch} />
+                                </template>
+                                <ul class="options">
+                                    <template for:each={c.options} for:item="o">
+                                        <li key={o.value}>
+                                            <button class={o.className} role="menuitemcheckbox" aria-checked={o.checked} data-id={c.id} data-value={o.value} onclick={toggleOption}>
+                                                <span class="tick"></span>
+                                                <span class="item__label">{o.label}</span>
+                                                <span class="item__hint">{o.hint}</span>
+                                            </button>
+                                        </li>
+                                    </template>
+                                    <template lwc:if={c.noOptions}><li class="none">Nothing to pick yet</li></template>
+                                </ul>
+                            </template>
+
+                            <template lwc:if={c.isDate}>
+                                <!-- two ways to pick dates: roughly (lazy) or exactly -->
+                                <div class="seg" role="tablist">
+                                    <button class={c.roughClass} role="tab" aria-selected={c.roughAria} data-id={c.id} data-mode="soon" onclick={pickMode}>Roughly</button>
+                                    <button class={c.exactClass} role="tab" aria-selected={c.exactAria} data-id={c.id} data-mode="exact" onclick={pickMode}>Exactly</button>
+                                </div>
+                                <template lwc:if={c.isSoon}>
+                                    <p class="help">Not sure of the date? Pick how far ahead you are looking.</p>
+                                    <div class="ranges">
+                                        <template for:each={c.ranges} for:item="r">
+                                            <button key={r.label} class={r.className} data-id={c.id} data-n={r.n} data-unit={r.unit} onclick={pickRange}>{r.label}</button>
+                                        </template>
+                                    </div>
+                                    <div class="sentence">
+                                        <span>In the next</span>
+                                        <input class="input input--n" type="number" min="1" max="60" inputmode="numeric" value={c.n} data-id={c.id} oninput={onAmount} aria-label="How many" />
+                                        <select class="input input--unit" data-id={c.id} onchange={onUnit} aria-label="Days, weeks or months">
+                                            <template for:each={c.units} for:item="u">
+                                                <option key={u.value} value={u.value} selected={u.selected}>{u.label}</option>
+                                            </template>
+                                        </select>
+                                    </div>
+                                </template>
+                                <template lwc:if={c.isExact}>
+                                    <p class="help">Pick the exact day or range.</p>
+                                    <div class="ranges">
+                                        <template for:each={c.exactOps} for:item="o">
+                                            <button key={o.value} class={o.className} data-id={c.id} data-op={o.value} onclick={pickOp}>{o.label}</button>
+                                        </template>
+                                    </div>
+                                    <label class="field">
+                                        <span>{c.fromLabel}</span>
+                                        <input class="input" type="date" value={c.from} data-id={c.id} data-which="from" onchange={onDate} />
+                                    </label>
+                                    <template lwc:if={c.isBetween}>
+                                        <label class="field">
+                                            <span>To</span>
+                                            <input class="input" type="date" value={c.to} min={c.from} data-id={c.id} data-which="to" onchange={onDate} />
+                                        </label>
+                                    </template>
+                                </template>
+                            </template>
+
+                            <template lwc:if={c.isPrice}>
+                                <ul class="options">
+                                    <li>
+                                        <button class={c.freeClass} role="menuitemradio" aria-checked={c.freeAria} data-id={c.id} data-op="free" onclick={pickOp}>
+                                            <span class="tick tick--round"></span><span class="item__label">Free only</span>
+                                        </button>
+                                    </li>
+                                    <li>
+                                        <button class={c.upToClass} role="menuitemradio" aria-checked={c.upToAria} data-id={c.id} data-op="upto" onclick={pickOp}>
+                                            <span class="tick tick--round"></span><span class="item__label">Up to a budget</span>
+                                        </button>
+                                    </li>
+                                </ul>
+                                <template lwc:if={c.isUpTo}>
+                                    <label class="field">
+                                        <span>Most you will pay per seat (&#8377;)</span>
+                                        <input class="input" type="number" min="1" inputmode="numeric" value={c.amount} data-id={c.id} oninput={onAmount} />
+                                    </label>
+                                    <div class="ranges">
+                                        <template for:each={c.budgets} for:item="b">
+                                            <button key={b.amount} class={b.className} data-id={c.id} data-amount={b.amount} onclick={pickBudget}>{b.label}</button>
+                                        </template>
+                                    </div>
+                                </template>
+                            </template>
+
+                            <template lwc:if={c.isText}>
+                                <label class="field">
+                                    <span>Words in the event name</span>
+                                    <input class="input" type="search" placeholder="e.g. summit" value={c.text} data-id={c.id} oninput={onText} />
+                                </label>
+                            </template>
+                        </div>
+                    </template>
+                </div>
+            </template>
+
+            <div class="chipwrap">
+                <button class="add" aria-haspopup="menu" aria-expanded={addOpenAria} onclick={toggleAdd}>
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>{addLabel}
+                </button>
+                <template lwc:if={addOpen}>
+                    <ul class="menu menu--fields" role="menu">
+                        <template for:each={addFields} for:item="f">
+                            <li key={f.id} role="none">
+                                <button class="item item--field" role="menuitem" data-field={f.id} onclick={pickField}>
+                                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d={f.icon}></path></svg>
+                                    <span class="item__label">{f.label}</span>
+                                    <span class="item__hint">{f.hint}</span>
+                                </button>
+                            </li>
+                        </template>
+                        <template lwc:if={noFieldsLeft}><li class="none">All filters are in use</li></template>
+                    </ul>
+                </template>
+            </div>
+
+            <template lwc:if={hasFilters}>
+                <button class="clear" onclick={clearAll}>Clear all</button>
+            </template>
+        </div>
+
+        <p class="count" aria-live="polite">
+            <template lwc:if={countText}>
+                <button class="count__link" onclick={scrollDown}>{countText}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+            </template>
+        </p>
+    </section>
+</template>

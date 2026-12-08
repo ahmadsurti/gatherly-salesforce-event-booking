@@ -15,8 +15,6 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public String description;
     @AuraEnabled
-    public String imageUrl;
-    @AuraEnabled
     public List<String> imageUrls = new List<String>(); // every picture, newest first
     @AuraEnabled
     public String tagline;
@@ -44,6 +42,14 @@ public without sharing class GatherlyEventView {
     public Integer reservedVipSeats;
     @AuraEnabled
     public Integer seatsFilled;
+    @AuraEnabled
+    public Integer seatsBooked; // paid public seats (what the fill meter shows)
+    @AuraEnabled
+    public Integer seatsHeld; // public seats held for guests who are paying right now
+    @AuraEnabled
+    public Integer waitlistSeats; // tickets wanted by people on the waitlist
+    @AuraEnabled
+    public String vessel; // Vessel | Bottle: the drawing that fills up (from the Event Type)
     @AuraEnabled
     public Boolean specialRequests;
     @AuraEnabled
@@ -74,7 +80,6 @@ public without sharing class GatherlyEventView {
         startsAt = e.Start__c;
         endsAt = e.End__c;
         description = e.Description;
-        imageUrl = e.Image_URL__c;
         if (String.isNotBlank(e.Image_URLs__c)) {
             for (String u : e.Image_URLs__c.split('\n')) {
                 if (String.isNotBlank(u)) {
@@ -93,6 +98,9 @@ public without sharing class GatherlyEventView {
         vipSeatsLeft = Math.max(0, toInt(e.VIP_Seats_Left__c));
         reservedVipSeats = e.Special_Requests__c ? toInt(e.Reserved_VIP_Seats__c) : 0;
         seatsFilled = toInt(e.Seats_Booked__c) + toInt(e.VIP_Seats_Given__c);
+        seatsBooked = toInt(e.Seats_Booked__c);
+        seatsHeld = toInt(e.Seats_Held__c);
+        waitlistSeats = toInt(e.Interested_Seats__c);
         specialRequests = e.Special_Requests__c;
         ticketPrice = GatherlyPricing.ticketPrice(e);
         vipPrice = GatherlyPricing.vipPrice(e);

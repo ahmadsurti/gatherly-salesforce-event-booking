@@ -4,11 +4,10 @@
             <div class="wrap masthead__inner">
                 <button class="brand" onclick={goHome} aria-label="Gatherly, all events">
                     <c-gatherly-mark class="brand__logo"></c-gatherly-mark>
-                    Gatherly
                 </button>
                 <nav class="nav" aria-label="Primary">
                     <button class={eventsNavClass} aria-current={eventsNavCurrent} onclick={goHome}>Events</button>
-                    <button class="nav-link" data-to="showcase" onclick={jump}>How it works</button>
+                    <button class={mineNavClass} aria-current={mineNavCurrent} onclick={openMine}>My events</button>
                     <button class={contactNavClass} aria-current={contactNavCurrent} onclick={openContact}>Contact</button>
                 </nav>
                 <div class="nav nav--end">
@@ -24,125 +23,13 @@
 
             <!-- ============ LIST ============ -->
             <template lwc:if={isList}>
-                <section class="hero" style={heroStyle}>
-                    <div class="hero__text">
-                        <h1 class="hero__title">Gatherly turns strangers into <span class="hero__chip">tablemates.</span></h1>
-                        <p class="hero__lede">{heroLine} Pick your exact seat, pay once, and just show up.</p>
-                        <div class="hero__cta">
-                            <button class="btn btn-primary" data-to="events" onclick={jump}>Let's Gather</button>
-                            <button class="btn btn-ghost" onclick={openContact}>Contact us</button>
-                        </div>
-                    </div>
-
-                    <div class="show" data-section="showcase">
-                        <div class="show__tabs" role="tablist" aria-label="How Gatherly works">
-                            <template for:each={showTabs} for:item="t">
-                                <button key={t.id} class={t.className} role="tab" aria-selected={t.selected} data-tab={t.id} onclick={pickTab}>
-                                    <span class="show__n">{t.n}</span>{t.label}
-                                </button>
-                            </template>
-                        </div>
-                        <div class="show__stage">
-                            <div class="win" role="tabpanel">
-                                <div class="win__bar">
-                                    <span class="win__brand"><c-gatherly-mark class="win__logo"></c-gatherly-mark>Gatherly</span>
-                                    <span class="win__title">{showTitle}</span>
-                                    <span class="win__search">Search events</span>
-                                </div>
-
-                                <div class="win__body">
-                                    <template lwc:if={isTabEvents}>
-                                        <div class="sh-stats">
-                                            <template for:each={showStats} for:item="s">
-                                                <div key={s.label} class="sh-stat">
-                                                    <span class="sh-stat__label">{s.label}</span>
-                                                    <strong class="sh-stat__num">{s.value}</strong>
-                                                </div>
-                                            </template>
-                                        </div>
-                                        <div class="sh-table" role="table" aria-label="Upcoming events">
-                                            <div class="sh-row sh-row--head" role="row">
-                                                <span>Event</span><span>Date</span><span>Venue</span><span>Seats left</span>
-                                            </div>
-                                            <template for:each={showEvents} for:item="r">
-                                                <div key={r.id} class="sh-row" role="row">
-                                                    <span class="sh-name"><span class={r.lineClass}></span>{r.name}</span>
-                                                    <span>{r.dateShort}</span>
-                                                    <span>{r.venueName}</span>
-                                                    <span class="num">{r.publicSeatsLeft}</span>
-                                                </div>
-                                            </template>
-                                        </div>
-                                    </template>
-
-                                    <template lwc:if={isTabSeat}>
-                                        <div class="sh-split">
-                                            <div class="sh-map">
-                                                <span class="sh-stage">Stage</span>
-                                                <template for:each={showSeatRows} for:item="row">
-                                                    <div key={row.letter} class="sh-seats">
-                                                        <span class="sh-seats__letter">{row.letter}</span>
-                                                        <template for:each={row.seats} for:item="s">
-                                                            <span key={s.key} class={s.className}></span>
-                                                        </template>
-                                                    </div>
-                                                </template>
-                                                <p class="sh-legend"><span class="sh-key sh-key--open"></span>Open<span class="sh-key sh-key--pick"></span>Yours<span class="sh-key sh-key--taken"></span>Taken<span class="sh-key sh-key--vip"></span>VIP</p>
-                                            </div>
-                                            <div class="sh-card">
-                                                <p class="eyebrow">Your seats</p>
-                                                <p class="sh-card__big">D5 · D6</p>
-                                                <p class="sh-card__text">Two seats side by side, row D.</p>
-                                                <span class="sh-btn">Continue</span>
-                                            </div>
-                                        </div>
-                                    </template>
-
-                                    <template lwc:if={isTabPay}>
-                                        <div class="sh-split">
-                                            <dl class="sh-facts">
-                                                <div><dt>Event</dt><dd>{showFirstName}</dd></div>
-                                                <div><dt>Seats</dt><dd>D5 · D6</dd></div>
-                                                <div><dt>Held for</dt><dd class="num">10:00</dd></div>
-                                                <div><dt>Payment</dt><dd>One payment, seats confirmed</dd></div>
-                                            </dl>
-                                            <div class="sh-card">
-                                                <p class="eyebrow">Seats on hold</p>
-                                                <p class="sh-card__big num">09:42</p>
-                                                <p class="sh-card__text">Nobody else can take them while you pay.</p>
-                                                <span class="sh-btn">Pay and confirm</span>
-                                            </div>
-                                        </div>
-                                    </template>
-
-                                    <template lwc:if={isTabTicket}>
-                                        <div class="sh-ticket">
-                                            <div class="sh-ticket__main">
-                                                <span class="type-line type-line--green"></span>
-                                                <strong>{showFirstName}</strong>
-                                                <span>{showFirstWhen}</span>
-                                                <span class="sh-stamp">Admit D5 · D6</span>
-                                            </div>
-                                            <div class="sh-ticket__stub">
-                                                <span>Ref</span><strong class="num">GTH-7F3K</strong>
-                                                <span>Seats</span><strong>2</strong>
-                                            </div>
-                                        </div>
-                                        <p class="sh-note">A confirmation lands in your inbox. Walk in and sit down.</p>
-                                    </template>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
+                <section class="hero" data-section="events">
+                    <h1 class="hero__title" aria-label="Sooo..... you wanna gatherrr">
+                        <span aria-hidden="true">Sooo..... you wanna <span class="gword"><svg class="gword__g" viewBox="10.6 42.6 229 271.5" fill="none"><path fill-rule="evenodd" d="M 138.99,226.60 C 155.00,224.00 174.00,217.50 189.96,205.84 C 195.86,200.91 201.08,195.24 206.56,189.88 C 208.67,187.81 211.51,184.60 214.79,184.92 C 219.72,185.42 219.15,193.36 219.16,196.84 C 219.17,202.23 219.02,207.63 219.21,213.02 C 219.29,215.49 219.46,218.48 221.51,220.19 C 223.76,222.06 227.21,221.83 229.96,221.86 C 229.96,197.88 230.19,173.89 229.91,149.91 C 205.94,149.91 181.96,149.70 158.00,149.97 C 160.30,153.03 162.86,157.26 166.23,159.21 C 170.14,161.45 180.08,160.68 184.83,160.72 C 188.14,160.76 194.82,160.65 194.97,165.36 C 195.05,168.10 192.74,170.44 190.99,172.28 C 186.79,176.69 182.45,181.07 177.98,185.21 C 169.98,192.61 154.50,203.80 140.41,208.04 C 142.12,185.09 143.98,162.16 145.97,139.23 C 146.94,128.04 147.89,116.84 148.97,105.66 C 150.63,88.59 152.72,71.56 154.47,54.50 C 150.77,54.50 147.06,54.50 143.36,54.50 C 143.10,55.70 142.84,56.89 142.37,58.03 C 141.20,60.82 138.75,62.86 135.63,62.82 C 132.80,62.79 130.48,61.12 128.17,59.70 C 125.85,58.27 123.42,57.07 120.89,56.09 C 112.45,52.83 103.26,52.08 94.32,53.04 C 87.75,53.75 81.29,55.36 75.10,57.67 C 70.54,59.37 66.13,61.45 61.90,63.84 C 41.19,75.54 21.87,96.83 20.75,121.68 C 20.52,126.85 21.07,132.06 22.55,137.03 C 23.75,141.07 25.56,144.93 27.92,148.43 C 29.88,151.36 32.23,154.02 34.87,156.36 C 38.73,159.78 43.21,162.46 47.99,164.38 C 63.01,170.42 80.00,168.53 94.66,162.36 C 100.41,159.94 105.86,156.87 110.96,153.28 C 112.40,152.27 113.81,151.22 115.19,150.14 C 116.86,148.83 118.48,147.34 120.46,146.50 C 124.02,144.99 128.00,146.16 129.64,149.80 C 130.98,152.80 130.41,156.41 130.15,159.58 C 129.68,165.36 129.22,171.14 128.77,176.92 C 128.08,185.77 127.36,194.62 126.73,203.48 C 126.56,205.85 126.43,208.23 126.23,210.59 C 126.09,212.27 125.95,214.08 125.04,215.54 C 123.98,217.22 122.02,218.11 120.27,218.90 C 116.82,220.44 113.22,221.72 109.56,222.70 C 106.40,223.55 103.17,224.09 99.94,224.67 C 95.80,225.41 91.65,226.13 87.51,226.85 C 79.22,228.30 70.96,230.05 62.60,231.05 C 55.51,231.90 47.29,232.53 40.91,235.91 C 32.14,240.55 26.11,251.99 26.18,261.79 C 26.21,264.52 26.75,267.20 27.73,269.75 C 29.69,274.88 32.96,279.51 36.57,283.61 C 39.07,286.45 41.82,289.08 44.83,291.38 C 53.32,297.83 64.39,302.25 74.96,303.56 C 79.90,304.18 84.91,304.15 89.85,303.62 C 100.68,302.47 110.36,299.20 118.30,291.51 C 124.84,285.17 130.53,276.09 133.31,267.40 C 135.51,260.48 136.19,253.20 136.92,246.01 C 137.59,239.54 138.39,233.08 138.99,226.60 Z M 100.43,59.80 C 103.44,59.83 106.42,59.95 109.40,60.39 C 119.29,61.88 128.75,66.75 134.32,75.28 C 135.86,77.65 137.21,80.29 137.80,83.08 C 138.39,85.91 137.97,88.77 137.58,91.59 C 137.14,94.81 136.70,98.03 136.29,101.25 C 135.61,106.54 135.36,112.38 132.92,117.17 C 130.39,122.16 126.51,126.95 122.59,130.91 C 110.33,143.29 92.93,150.97 75.49,151.51 C 69.83,151.69 64.06,151.13 58.66,149.37 C 55.23,148.26 51.93,146.68 49.00,144.58 C 46.99,143.15 45.17,141.48 43.60,139.58 C 33.95,127.93 36.05,111.34 42.12,98.58 C 50.26,81.47 65.96,68.28 84.00,62.67 C 89.37,61.00 94.84,60.20 100.43,59.80 Z M 124.95,230.28 C 124.52,235.02 124.05,239.75 123.74,244.50 C 123.33,250.89 123.20,257.42 121.61,263.66 C 120.55,267.85 118.73,271.84 116.57,275.56 C 113.81,280.33 110.31,284.91 105.70,288.02 C 100.93,291.25 95.15,292.85 89.51,293.69 C 85.29,294.32 80.98,294.53 76.72,294.19 C 67.46,293.46 57.78,290.09 50.20,284.70 C 45.39,281.28 41.12,276.84 37.91,271.88 C 36.20,269.23 34.70,266.30 34.34,263.12 C 33.86,258.73 35.31,254.20 37.50,250.44 C 38.72,248.35 40.23,246.43 42.09,244.88 C 45.14,242.35 48.96,241.26 52.81,240.58 C 58.05,239.65 63.40,239.40 68.68,238.73 C 74.86,237.94 80.99,236.86 87.16,236.07 C 94.23,235.17 101.32,234.47 108.37,233.42 C 113.93,232.59 119.45,231.49 124.95,230.28 Z" fill="#0f3b27"/></svg>atherrr</span></span>
+                    </h1>
+                    <c-gatherly-filters class="hero__filters" events={events} shown={shown} onchange={handleFilters} onmore={scrollToEvents}></c-gatherly-filters>
+                    <img class="hero__art" src={heroArt} alt="Five friends chatting over coffee and a laptop" />
                 </section>
-
-                <h2 class="info__title" data-section="events">Upcoming events</h2>
-
-                <div class="tabs" role="toolbar" aria-label="Filter by type">
-                    <template for:each={filters} for:item="f">
-                        <button key={f.label} class={f.className} data-type={f.label} aria-pressed={f.pressed} onclick={handleFilter}>{f.label}</button>
-                    </template>
-                </div>
 
                 <template lwc:if={loading}>
                     <div class="programme" aria-busy="true">
@@ -158,8 +45,8 @@
                                 <article class="card">
                                     <div class="media" style={r.mediaStyle}>
                                         <template lwc:if={r.hasPicture}>
-                                            <div class="art art--poster"><span class="art__blur" style={r.posterStyle}></span><img class="art__img" src={r.posterUrl} alt="" /></div>
-                                            <div class="art art--banner"><span class="art__blur" style={r.bannerStyle}></span><img class="art__img" src={r.bannerUrl} alt="" /></div>
+                                            <div class="art art--poster"><span class="art__blur" style={r.posterStyle}></span><img class="art__img" loading="lazy" decoding="async" src={r.posterUrl} alt="" /></div>
+                                            <div class="art art--banner"><span class="art__blur" style={r.bannerStyle}></span><img class="art__img" loading="lazy" decoding="async" src={r.bannerUrl} alt="" /></div>
                                         </template>
                                         <template lwc:else>
                                             <span class="facet facet--top"></span>
@@ -185,7 +72,7 @@
                                                     <ul>
                                                         <template for:each={r.shownSpeakers} for:item="s">
                                                             <li key={s.key}>
-                                                                <img src={s.avatar} alt="" />
+                                                                <img loading="lazy" decoding="async" src={s.avatar} alt="" />
                                                                 <strong>{s.name}</strong>
                                                                 <span>{s.designation}</span>
                                                             </li>
@@ -211,7 +98,13 @@
                 </template>
                 <template lwc:else>
                     <div class="empty">
-                        <p>No events in this category yet. Check back soon.</p>
+                        <template lwc:if={hasFiltered}>
+                            <p>No events match these filters.</p>
+                            <button class="btn btn-ghost btn--sm" onclick={clearFilters}>Clear filters</button>
+                        </template>
+                        <template lwc:else>
+                            <p>No events yet. Check back soon.</p>
+                        </template>
                     </div>
                 </template>
             </template>
@@ -227,8 +120,8 @@
                 <div class="cover">
                     <div class="media media--wide" style={ev.mediaStyle}>
                         <template lwc:if={ev.hasPicture}>
-                                            <div class="art art--poster"><span class="art__blur" style={ev.posterStyle}></span><img class="art__img" src={ev.posterUrl} alt="" /></div>
-                                            <div class="art art--banner"><span class="art__blur" style={ev.bannerStyle}></span><img class="art__img" src={ev.bannerUrl} alt="" /></div>
+                                            <div class="art art--poster"><span class="art__blur" style={ev.posterStyle}></span><img class="art__img" loading="lazy" decoding="async" src={ev.posterUrl} alt="" /></div>
+                                            <div class="art art--banner"><span class="art__blur" style={ev.bannerStyle}></span><img class="art__img" loading="lazy" decoding="async" src={ev.bannerUrl} alt="" /></div>
                                         </template>
                                         <template lwc:else>
                                             <span class="facet facet--top"></span>
@@ -257,7 +150,7 @@
                                 <ul>
                                     <template for:each={ev.allSpeakers} for:item="s">
                                         <li key={s.key}>
-                                            <img src={s.avatar} alt="" />
+                                            <img loading="lazy" decoding="async" src={s.avatar} alt="" />
                                             <strong>{s.name}</strong>
                                             <span>{s.designation}</span>
                                         </li>
@@ -280,12 +173,26 @@
                     </aside>
                 </section>
 
-                <section class="map-panel" aria-label="Seat map">
-                    <div class="section-head">
-                        <h2>Choose your seat</h2>
-                        <p class="muted">{ev.venueName} · {ev.capacity} seats</p>
+                <section class="insight">
+                    <div class="insight__card insight__quip"><c-gatherly-quip></c-gatherly-quip></div>
+                    <div class="insight__card insight__fill">
+                        <p class="quip-eyebrow">How full is it?</p>
+                        <button class={ev.busyClass} onclick={handleVesselTap} aria-label="Check how full it is now">
+                            <span class="insight__vessel">
+                                <c-gatherly-vessel kind={ev.vesselKind} filled={ev.fillShare} held={ev.heldShare} color={ev.vesselColor} label={ev.fillLabel}></c-gatherly-vessel>
+                            </span>
+                        </button>
+                        <p class="insight__title">{ev.fillTitle}</p>
+                        <p class="insight__text" aria-live="polite">{ev.fillText}</p>
+                        <template lwc:if={ev.releaseText}><p class="insight__text">{ev.releaseText}</p></template>
+                        <template lwc:if={ev.waitlistText}><p class="insight__text">{ev.waitlistText}</p></template>
+                        <template lwc:if={ev.isFull}>
+                            <div class="actions actions--start insight__join">
+                                <button class="btn btn-primary btn--sm" onclick={startBooking}>{ctaLabel}</button>
+                            </div>
+                        </template>
+                        <template lwc:if={ev.liveText}><p class="insight__live">{ev.liveText}</p></template>
                     </div>
-                    <c-gatherly-seat-map rows={event.rows} seats-per-row={event.seatsPerRow} taken-seats={event.takenSeats} vip-seats={event.vipSeats}></c-gatherly-seat-map>
                 </section>
 
                 <template lwc:if={hasOtherEvents}>
@@ -295,7 +202,7 @@
                             <template for:each={otherEvents} for:item="r">
                                 <li key={r.id}>
                                     <button class="mini" data-id={r.id} onclick={handleOpen}>
-                                        <span class="mini__img" style={r.mediaStyle}><template lwc:if={r.hasPicture}><img class="media__img" src={r.posterUrl} alt="" /></template></span>
+                                        <span class="mini__img" style={r.mediaStyle}><template lwc:if={r.hasPicture}><img class="media__img" loading="lazy" decoding="async" src={r.posterUrl} alt="" /></template></span>
                                         <span class="mini__body">
                                             <span class={r.lineClass}></span>
                                             <span class="mini__title">{r.name}</span>
@@ -361,41 +268,28 @@
                     </template>
 
                     <template lwc:if={isStep2}>
-                        <template lwc:if={isBookMode}>
-                            <p class="hint"><strong>Select your seats.</strong> Up to {maxPick}. Row A is closest to the stage.</p>
-                            <c-gatherly-seat-map
-                                rows={event.rows}
-                                seats-per-row={event.seatsPerRow}
-                                taken-seats={event.takenSeats}
-                                vip-seats={event.vipSeats}
-                                selected={selectedSeats}
-                                selectable
-                                max-select={maxPick}
-                                onseatchange={handleSeatChange}
-                            ></c-gatherly-seat-map>
-                            <p class="pick">{seatSummary}</p>
-                        </template>
-                        <template lwc:else>
-                            <p class="note">Every regular seat is taken. Here's the room as it stands: the extra VIP seats are the orange ones at the back.</p>
-                            <c-gatherly-seat-map rows={event.rows} seats-per-row={event.seatsPerRow} taken-seats={event.takenSeats} vip-seats={event.vipSeats}></c-gatherly-seat-map>
-                            <div class="fields">
-                                <label class="field">
-                                    <span>Seats you'd like</span>
-                                    <select class="input" onchange={handleSeatCount}>
-                                        <template for:each={seatCountOptions} for:item="o">
-                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
-                                        </template>
-                                    </select>
-                                </label>
+                        <div class="fields">
+                            <div class="field">
+                                <span>How many tickets?</span>
+                                <div class="stepper" role="group" aria-label="Number of tickets">
+                                    <button type="button" class="stepper__btn" onclick={handleFewer} disabled={atMinTickets} aria-label="One fewer ticket">&minus;</button>
+                                    <span class="stepper__n" aria-live="polite">{seatCount}</span>
+                                    <button type="button" class="stepper__btn" onclick={handleMore} disabled={atMaxTickets} aria-label="One more ticket">+</button>
+                                </div>
+                            </div>
+                            <template lwc:if={isBookMode}>
+                                <p class="hint field--wide">{ticketHint}</p>
+                            </template>
+                            <template lwc:else>
                                 <template lwc:if={isRequestMode}>
                                     <label class="field field--wide">
-                                        <span>Why should we hold a seat for you? <em>optional</em></span>
+                                        <span>Why should we hold a spot for you? <em>optional</em></span>
                                         <textarea class="input" rows="3" maxlength="255" value={note} oninput={handleNote}></textarea>
                                     </label>
                                 </template>
-                            </div>
-                            <p class="hint">{requestHint}</p>
-                        </template>
+                                <p class="hint field--wide">{requestHint}</p>
+                            </template>
+                        </div>
                     </template>
 
                     <template lwc:if={isStep3}>
@@ -404,17 +298,17 @@
                             <div><dt>When</dt><dd>{ev.dateLabel} · {ev.timeLabel}</dd></div>
                             <div><dt>Where</dt><dd>{ev.venueName}, {ev.city}</dd></div>
                             <div><dt>Guest</dt><dd>{guestName} · {guest.email}</dd></div>
-                            <div><dt>Seats</dt><dd class="num">{reviewSeats}</dd></div>
+                            <div><dt>Tickets</dt><dd class="num">{reviewSeats}</dd></div>
                             <template lwc:if={isPaid}><div><dt>Total</dt><dd class="num">{totalLabel}</dd></div></template>
                         </dl>
                         <template lwc:if={isPaid}>
-                            <p class="note">We hold your seats while you pay, so nobody else can take them. Your booking is confirmed once the payment goes through.</p>
+                            <p class="note">We hold your tickets while you pay, so nobody else can take them. Your booking is confirmed once the payment goes through.</p>
                         </template>
                         <template lwc:if={isRequestMode}>
-                            <p class="note">Regular seats are gone. Our approver reviews each request for the {event.reservedVipSeats} extra VIP seats at the back. If yours is approved we'll email you a payment link, and VIP seats go to whoever pays first.</p>
+                            <p class="note">Regular tickets are gone. Our approver reviews each request for the {event.reservedVipSeats} extra VIP tickets. If yours is approved we'll email you a payment link, and VIP tickets go to whoever pays first.</p>
                         </template>
                         <template lwc:if={isInterestMode}>
-                            <p class="note">This one's full, so we can't give you a seat. Join the interested list and you'll hear first when we run it again.</p>
+                            <p class="note">This one's full, so we can't give you a ticket yet. Join the waitlist and we'll email you a pay link if a seat frees up. First to pay gets it.</p>
                         </template>
                     </template>
 
@@ -426,7 +320,7 @@
                         <button class="btn btn-ghost" onclick={back} disabled={submitting}>Back</button>
                         <template lwc:if={isStep3}>
                             <button class="btn btn-primary" onclick={submit} disabled={submitting}>
-                                <template lwc:if={submitting}>Saving your seat…</template>
+                                <template lwc:if={submitting}>Saving your booking…</template>
                                 <template lwc:else>{finalLabel}</template>
                             </button>
                         </template>
@@ -510,16 +404,16 @@
                     </header>
                     <dl class="facts facts--review">
                         <div><dt>Reference</dt><dd class="num">{payReference}</dd></div>
-                        <div><dt>Seats</dt><dd class="num">{paySeats}</dd></div>
+                        <div><dt>Ticket numbers</dt><dd class="num">{paySeats}</dd></div>
                         <div><dt>To pay</dt><dd class="num">{payAmount}</dd></div>
                     </dl>
                     <div class="paybox">
                         <template lwc:if={isFakePay}><p class="eyebrow">Test payment · no money moves</p></template>
                         <template lwc:if={holdOver}>
-                            <p class="note">Your seat hold has ended. If the seats are still free, paying now still confirms them.</p>
+                            <p class="note">Your ticket hold has ended. If the tickets are still free, paying now still confirms them.</p>
                         </template>
                         <template lwc:else>
-                            <p class="paybox__timer">Your seats are held for <span class="num">{holdClock}</span></p>
+                            <p class="paybox__timer">Your tickets are held for <span class="num">{holdClock}</span></p>
                         </template>
                         <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
                         <div class="actions actions--start">
@@ -542,34 +436,186 @@
             <template lwc:if={isPayLink}>
                 <section class="form">
                     <header class="form__head">
-                        <p class="eyebrow">Gatherly · VIP seats</p>
+                        <p class="eyebrow">{linkEyebrow}</p>
                         <h1 class="display display--sm">{ev.name}</h1>
                         <p class="muted">{ev.dateLabel} · {ev.timeLabel} · {ev.venueName}, {ev.city}</p>
                     </header>
                     <template lwc:if={linkReady}>
-                        <p class="lede">Hi {linkInfo.guestName}, your request was approved. Pay to lock in {linkSeatsText}.</p>
+                        <template lwc:if={linkIsOffer}><p class="lede">Hi {linkInfo.guestName}, a seat opened up. Pay to lock in {linkSeatsText}.</p></template>
+                        <template lwc:if={linkIsRequest}><p class="lede">Hi {linkInfo.guestName}, your request was approved. Pay to lock in {linkSeatsText}.</p></template>
                         <dl class="facts facts--review">
-                            <div><dt>Seats</dt><dd class="num">{linkSeatsText}</dd></div>
+                            <div><dt>Tickets</dt><dd class="num">{linkSeatsText}</dd></div>
                             <div><dt>To pay</dt><dd class="num">{linkAmount}</dd></div>
                             <div><dt>Pay by</dt><dd>{linkPayBy}</dd></div>
                         </dl>
-                        <p class="note">Reserved seats go to whoever pays first. When you tap Pay we hold a seat for you while you pay.</p>
+                        <p class="note">Tickets go to whoever pays first. When you tap Pay we hold them for you while you pay. If they are gone first you keep your place on the waitlist.</p>
                         <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
                         <div class="actions actions--start">
-                            <button class="btn btn-primary" onclick={handleLinkPay} disabled={submitting}>Pay for my seat</button>
+                            <button class="btn btn-primary" onclick={handleLinkPay} disabled={submitting}>Pay for my ticket</button>
                         </div>
                     </template>
                     <template lwc:if={linkPaid}>
-                        <p class="lede">You have already paid for these seats. Your confirmation was emailed to you.</p>
+                        <p class="lede">You have already paid for these tickets. Your confirmation was emailed to you.</p>
                     </template>
                     <template lwc:if={linkExpired}>
-                        <p class="lede">This approval has expired. Still want in? Ask again and our team will review it.</p>
-                        <div class="actions actions--start">
-                            <button class="btn btn-primary" onclick={handleRequestAgain} disabled={submitting}>Request again</button>
-                        </div>
+                        <template lwc:if={linkIsOffer}>
+                            <p class="lede">This offer ran out before it was paid. Still want in? Go back on the waitlist and we will write again if a seat frees up.</p>
+                            <div class="actions actions--start">
+                                <button class="btn btn-primary" onclick={handleRequestAgain} disabled={submitting}>Back on the waitlist</button>
+                            </div>
+                        </template>
+                        <template lwc:if={linkIsRequest}>
+                            <p class="lede">This approval has expired. Still want in? Ask again and our team will review it.</p>
+                            <div class="actions actions--start">
+                                <button class="btn btn-primary" onclick={handleRequestAgain} disabled={submitting}>Request again</button>
+                            </div>
+                        </template>
                     </template>
                     <template lwc:if={linkInvalid}>
                         <p class="lede">This payment link is not valid. Please use the link from your email.</p>
+                    </template>
+                </section>
+            </template>
+
+            <!-- ============ MY EVENTS (no login: this device's own bookings) ============ -->
+            <template lwc:if={isMine}>
+                <section class="form mine">
+                    <header class="form__head">
+                        <p class="eyebrow">Gatherly</p>
+                        <h1 class="display display--sm">My events</h1>
+                        <template lwc:if={mineManyEmails}>
+                            <label class="field mine__who">
+                                <span>Bookings made with</span>
+                                <select class="input" onchange={handleMineEmail}>
+                                    <template for:each={mineEmailOptions} for:item="o">
+                                        <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                    </template>
+                                </select>
+                            </label>
+                        </template>
+                        <template lwc:elseif={mineHasRows}>
+                            <p class="muted">Bookings made with {mineEmail}</p>
+                        </template>
+                    </header>
+                    <template lwc:if={mineBadLink}>
+                        <p class="alert" role="alert">That link has already been used or has run out. Ask for a new one below.</p>
+                    </template>
+                    <template lwc:if={mineLoading}>
+                        <p class="muted" aria-busy="true">Looking for your bookings…</p>
+                    </template>
+                    <template lwc:if={mineEmpty}>
+                        <p class="lede">Nothing on this device yet. Bookings you make here show up automatically. Booked on another device? Ask for a link below.</p>
+                    </template>
+                    <template lwc:if={hasUpcoming}>
+                        <ul class="mine__list">
+                            <template for:each={mineUpcoming} for:item="c">
+                                <li key={c.key} class="mine__item">
+                                    <div class="mine__top">
+                                        <h2 class="mine__name">{c.name}</h2>
+                                        <span class={c.tone}>{c.label}</span>
+                                    </div>
+                                    <p class="muted">{c.when} · {c.venue}</p>
+                                    <p class="mine__meta">{c.tickets} · {c.reference}</p>
+                                    <template lwc:if={c.detail}><p class="mine__detail">{c.detail}</p></template>
+                                    <div class="actions actions--start">
+                                        <template lwc:if={c.hasPay}>
+                                            <button class="btn btn-primary btn--sm" data-token={c.payToken} onclick={handleMinePay}>Pay now</button>
+                                        </template>
+                                        <template lwc:if={c.hasTicket}>
+                                            <button class="btn btn-primary btn--sm" data-token={c.ticketToken} onclick={handleMineTicket}>Open ticket</button>
+                                        </template>
+                                        <button class="btn btn-ghost btn--sm" data-id={c.eventId} onclick={handleOpen}>View event</button>
+                                    </div>
+                                </li>
+                            </template>
+                        </ul>
+                    </template>
+                    <template lwc:if={hasPast}>
+                        <p class="eyebrow mine__past">Past events</p>
+                        <ul class="mine__list">
+                            <template for:each={minePast} for:item="c">
+                                <li key={c.key} class="mine__item mine__item--past">
+                                    <div class="mine__top">
+                                        <h2 class="mine__name">{c.name}</h2>
+                                        <span class={c.tone}>{c.label}</span>
+                                    </div>
+                                    <p class="muted">{c.when} · {c.venue}</p>
+                                    <p class="mine__meta">{c.tickets} · {c.reference}</p>
+                                    <template lwc:if={c.hasTicket}>
+                                        <div class="actions actions--start">
+                                            <button class="btn btn-ghost btn--sm" data-token={c.ticketToken} onclick={handleMineTicket}>Open ticket</button>
+                                        </div>
+                                    </template>
+                                </li>
+                            </template>
+                        </ul>
+                    </template>
+                    <div class="mine__ask">
+                        <template lwc:if={mineAsked}>
+                            <p class="lede">If {mineAsk} has booked with us, a link is on its way. It works once and stops after 30 minutes.</p>
+                        </template>
+                        <template lwc:else>
+                            <p class="eyebrow">On a new device?</p>
+                            <p class="muted">Enter the email you booked with. We send a link to that address only, and nothing is shown here until you open it.</p>
+                            <label class="field">
+                                <span>Email</span>
+                                <input class={mineAskClass} type="email" value={mineAsk} oninput={handleMineAsk} autocomplete="email" maxlength="80" />
+                                <template lwc:if={mineAskError}><small>{mineAskError}</small></template>
+                            </label>
+                            <div class="actions actions--start">
+                                <button class="btn btn-primary" onclick={sendMineLink} disabled={mineAsking}>Email me a link</button>
+                                <template lwc:if={mineHasRows}>
+                                    <button class="btn btn-ghost" onclick={forgetDevice}>Forget this device</button>
+                                </template>
+                            </div>
+                        </template>
+                    </div>
+                </section>
+            </template>
+
+            <!-- ============ TICKET (opened by the QR code) ============ -->
+            <template lwc:if={isTicket}>
+                <section class="pass-wrap">
+                    <template lwc:if={ticketLoading}>
+                        <p class="pass-note" aria-busy="true">Finding your ticket…</p>
+                    </template>
+                    <template lwc:if={ticketValid}>
+                        <article class="pass">
+                            <header class="pass__top">
+                                <p class="pass__brand">
+                                    Gatherly
+                                    <template lwc:if={ticket.isVip}><span class="pass__vip">VIP</span></template>
+                                </p>
+                                <h1 class="pass__event">{ticket.eventName}</h1>
+                                <p class="pass__line">{ticketWhen}</p>
+                                <p class="pass__line">{ticket.venue}</p>
+                            </header>
+                            <div class="pass__code">
+                                <template lwc:if={hasTicketPicture}>
+                                    <img class="pass__qr" src={ticketQr} alt="QR code for this ticket" />
+                                </template>
+                                <p class="pass__ref">{ticket.reference}</p>
+                            </div>
+                            <dl class="pass__facts">
+                                <div><dt>Guest</dt><dd>{ticket.guestName}</dd></div>
+                                <div><dt>Ticket numbers</dt><dd>{ticket.seatLabels}</dd></div>
+                            </dl>
+                            <p class="pass__admit">{ticketAdmit}</p>
+                        </article>
+                    </template>
+                    <template lwc:if={ticketVoid}>
+                        <p class="eyebrow">{ticket.reference}</p>
+                        <h1 class="display display--sm">This ticket is no longer valid.</h1>
+                        <p class="lede">The booking was cancelled or expired. If you think that's a mistake, write to us from the Contact page and quote the reference above.</p>
+                    </template>
+                    <template lwc:if={ticketInvalid}>
+                        <h1 class="display display--sm">We couldn't find that ticket.</h1>
+                        <p class="lede">Please open the link from your confirmation email, or use the QR code in it.</p>
+                    </template>
+                    <template lwc:if={ticket}>
+                        <div class="actions actions--start">
+                            <button class="btn btn-ghost" onclick={goHome}>See all events</button>
+                        </div>
                     </template>
                 </section>
             </template>
@@ -586,26 +632,31 @@
                                     <h2>{ev.name}</h2>
                                     <p>{ev.dateLabel} · {ev.timeLabel}</p>
                                     <p>{ev.venueName}, {ev.city}</p>
-                                    <span class="stamp">Admit {doneSeats}</span>
+                                    <span class="stamp">{doneAdmit}</span>
                                 </div>
                                 <dl class="ticket__stub">
                                     <div><dt>Ref</dt><dd class="num">{result.reference}</dd></div>
-                                    <div><dt>Seats</dt><dd class="num">{doneSeats}</dd></div>
+                                    <div><dt>Ticket numbers</dt><dd class="num">{doneSeats}</dd></div>
                                     <div><dt>Guest</dt><dd>{guestName}</dd></div>
                                 </dl>
                             </article>
                         </div>
-                        <p class="muted done__mail">A confirmation is on its way to {mailTo}.</p>
+                        <p class="muted done__mail">A confirmation is on its way to {mailTo}. You can find this booking again under <button class="link" onclick={openMine}>My events</button>.</p>
                     </template>
                     <template lwc:if={doneGone}>
-                        <p class="eyebrow">Interested list</p>
-                        <h1 class="display display--md">The VIP seats <span class="accent-italic">are gone.</span></h1>
-                        <p class="lede">They went to guests who paid first, and you were not charged. We have added you to the interested list, so you hear first when we run {ev.name} again.</p>
+                        <p class="eyebrow">Waitlist</p>
+                        <h1 class="display display--md">Someone paid <span class="accent-italic">first.</span></h1>
+                        <p class="lede">Those tickets went to guests who paid first, and you were not charged. You are still on the waitlist in the same place, and we will email you if a seat frees up.</p>
                     </template>
                     <template lwc:if={doneRefund}>
                         <p class="eyebrow">Payment received · {result.reference}</p>
-                        <h1 class="display display--md">We could not <span class="accent-italic">keep your seats.</span></h1>
-                        <p class="lede">Your payment arrived after the seats were taken. We have flagged it for a refund and our team will be in touch.</p>
+                        <h1 class="display display--md">We could not <span class="accent-italic">keep your tickets.</span></h1>
+                        <p class="lede">Your payment arrived after the tickets were taken. We have flagged it for a refund and our team will be in touch.</p>
+                    </template>
+                    <template lwc:if={doneRejoined}>
+                        <p class="eyebrow">Waitlist</p>
+                        <h1 class="display display--md">Back on <span class="accent-italic">the waitlist.</span></h1>
+                        <p class="lede">We will email you a new pay link if a seat frees up.</p>
                     </template>
                     <template lwc:if={doneAgain}>
                         <p class="eyebrow">Request sent</p>
@@ -615,12 +666,12 @@
                     <template lwc:if={doneRequested}>
                         <p class="eyebrow">Request sent · {result.reference}</p>
                         <h1 class="display display--md">Request <span class="accent-italic">received.</span></h1>
-                        <p class="lede">Our approver reads every request for a VIP seat. If one is approved, we'll email {guest.email} a payment link, and the seat is yours once you pay.</p>
+                        <p class="lede">Our approver reads every request for a VIP ticket. If one is approved, we'll email {guest.email} a payment link, and the ticket is yours once you pay.</p>
                     </template>
                     <template lwc:if={doneInterested}>
-                        <p class="eyebrow">Interested list</p>
-                        <h1 class="display display--md">You're on <span class="accent-italic">the list.</span></h1>
-                        <p class="lede">{ev.name} is full, but we've noted that you want in. You'll be among the first to hear when we run another {ev.eventType} evening.</p>
+                        <p class="eyebrow">Waitlist</p>
+                        <h1 class="display display--md">You're on <span class="accent-italic">the waitlist.</span></h1>
+                        <p class="lede">{ev.name} is full, but we've noted that you want in. If a seat frees up we email {guest.email} a pay link, and the first to pay gets it. We go in the order people joined.</p>
                     </template>
                     <div class="actions actions--start">
                         <button class="btn btn-primary" onclick={goHome}>See all events</button>
@@ -632,7 +683,7 @@
 
         <footer class="footer">
             <div class="wrap footer__inner">
-                <span class="footer__brand"><c-gatherly-mark class="footer__logo"></c-gatherly-mark> Gatherly</span>
+                <span class="footer__brand"><c-gatherly-mark class="footer__logo"></c-gatherly-mark></span>
                 <span class="footer__tag">Where every event begins.</span>
                 <button class="link" onclick={goHome}>All events</button>
                 <button class="link" onclick={openContact}>Contact us</button>

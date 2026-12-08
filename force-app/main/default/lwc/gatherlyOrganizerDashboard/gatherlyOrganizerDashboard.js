@@ -1,10 +1,10 @@
+// "Gatherly" app home for organizers: how full each event is, unmet demand, and advice. Data: GatherlyDashboardController.
 import { LightningElement } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
-import { loadStyle } from 'lightning/platformResourceLoader';
+import { loadFonts } from 'c/gatherlyFonts';
 import getDashboard from '@salesforce/apex/GatherlyDashboardController.getDashboard';
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
-const FONTS = 'https://fonts.googleapis.com/css2?family=Comfortaa:wght@300..700&family=Forum&display=swap';
 
 export default class GatherlyOrganizerDashboard extends NavigationMixin(LightningElement) {
     data;
@@ -13,7 +13,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
     scope = 'upcoming'; // upcoming | past
 
     connectedCallback() {
-        loadStyle(this, FONTS).catch(() => {}); // ponytail: falls back to Georgia/system if blocked
+        loadFonts(this);
         this.load();
     }
 
