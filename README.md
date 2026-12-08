@@ -74,7 +74,7 @@ Matching rules `Gatherly_Lead_Match`, `Gatherly_Contact_Match`, `Gatherly_Accoun
 
 ## Emails
 
-Apex stamps a field and a record-triggered flow sends a workflow email alert from the org-wide address: booking confirmed (with the QR ticket), VIP approved, waitlist offer, My events link, event invite, enquiry received (templates in `email/Gatherly_Emails`). If an email fails, the flow skips it and the booking still saves. Gmail rejects Gmail-From mail sent by Salesforce (DKIM), so outbound mail goes through the **Gmail Email Relay** (Setup > Email Relays). Developer Edition sends at most **15 emails a day**.
+Apex stamps a field and a record-triggered flow sends a workflow email alert from the org-wide address: booking confirmed (with the QR ticket), VIP approved, waitlist offer, My events link, event invite, enquiry received (templates in `email/Gatherly_Emails`). If an email fails, the flow skips it and the booking still saves. Gmail rejects Gmail-From mail sent by Salesforce (DKIM), so outbound mail goes through the **Gmail Email Relay** (Setup > Email Relays). Flow email alerts count against the org's daily workflow-email allowance (8,040 on this org; check `sf limits api display`, `DailyWorkflowEmails`). The 15-a-day `SingleEmail` limit applies only to emails sent from Apex, which this project never does.
 
 ## Code map
 
