@@ -37,7 +37,8 @@ import openMyEventsLink from '@salesforce/apex/GatherlySiteController.openMyEven
 
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
-const STEPS = ['Your details', 'Tickets', 'Review'];
+const STEPS = ['Tickets', 'Details', 'Review'];
+const blankPerson = () => ({ firstName: '', lastName: '', email: '', phone: '', type: 'individual', company: '', jobTitle: '' });
 
 // My events: this device remembers a secret for each booking made on it. Nothing else is ever kept, and no email address can look bookings up.
 const PULSE_MS = 20000; // the event page asks for fresh seat numbers this often while it is open
@@ -114,7 +115,8 @@ export default class GatherlySite extends LightningElement {
 
     event;
     step = 1;
-    guest = { firstName: '', lastName: '', email: '', phone: '', company: '' };
+    guest = blankPerson(); // the booker, person 1
+    others = []; // people 2 and up, one per extra ticket
     fieldErrors = {};
     seatCount = 1; // tickets wanted: guests choose how many, ticket numbers are handed out for them
     note = '';
@@ -548,6 +550,7 @@ export default class GatherlySite extends LightningElement {
         this.view = 'book';
         this.step = 1;
         this.seatCount = 1;
+        this.others = [];
         this.note = '';
         this.formError = undefined;
         this.fieldErrors = {};
@@ -578,40 +581,102 @@ export default class GatherlySite extends LightningElement {
         return this.step === 3;
     }
 
-    handleInput(evt) {
-        const field = evt.target.name;
-        this.guest = { ...this.guest, [field]: evt.target.value };
-        if (this.fieldErrors[field]) this.fieldErrors = { ...this.fieldErrors, [field]: undefined };
+    setPerson(i, patch) {
+        if (i === 0) this.guest = { ...this.guest, ...patch };
+        else this.others = this.others.map((p, k) => (k === i - 1 ? { ...p, ...patch } : p));
     }
 
-    get err() {
-        return this.fieldErrors;
+    handlePersonInput(evt) {
+        const i = Number(evt.target.dataset.index);
+        const field = evt.target.name;
+        this.setPerson(i, { [field]: evt.target.value });
+        if (this.fieldErrors[`${i}.${field}`]) this.fieldErrors = { ...this.fieldErrors, [`${i}.${field}`]: undefined };
     }
-    cls(field) {
-        return `input${this.fieldErrors[field] ? ' input--error' : ''}`;
+
+    handleType(evt) {
+        const { index, type } = evt.currentTarget.dataset;
+        this.setPerson(Number(index), type === 'company' ? { type } : { type, company: '', jobTitle: '' });
     }
-    get firstNameClass() {
-        return this.cls('firstName');
-    }
-    get lastNameClass() {
-        return this.cls('lastName');
-    }
-    get emailClass() {
-        return this.cls('email');
-    }
-    get phoneClass() {
-        return this.cls('phone');
+
+    /** One card per ticket: the booker first, then everyone else. Only the booker's email and phone are required. */
+    get people() {
+        const all = [this.guest, ...this.others];
+        return all.map((p, i) => {
+            const e = (f) => this.fieldErrors[`${i}.${f}`];
+            const cls = (f) => `input${e(f) ? ' input--error' : ''}`;
+            const company = p.type === 'company';
+            const booker = i === 0;
+            return {
+                ...p,
+                key: `p${i}`,
+                index: i,
+                isBooker: booker,
+                heading: booker ? (all.length > 1 ? 'Person 1 (you)' : 'Your details') : `Person ${i + 1}`,
+                isCompany: company,
+                indClass: company ? 'seg__btn' : 'seg__btn seg__btn--on',
+                coClass: company ? 'seg__btn seg__btn--on' : 'seg__btn',
+                indPressed: String(!company),
+                coPressed: String(company),
+                cls: { firstName: cls('firstName'), lastName: cls('lastName'), email: cls('email'), phone: cls('phone'), company: cls('company') },
+                err: { firstName: e('firstName'), lastName: e('lastName'), email: e('email'), phone: e('phone'), company: e('company') },
+                ac: booker
+                    ? { given: 'given-name', family: 'family-name', email: 'email', tel: 'tel', org: 'organization' }
+                    : { given: 'off', family: 'off', email: 'off', tel: 'off', org: 'off' }
+            };
+        });
     }
 
     validateDetails() {
-        const g = this.guest;
         const errors = {};
-        if (!g.firstName.trim()) errors.firstName = 'Enter your first name.';
-        if (!g.lastName.trim()) errors.lastName = 'Enter your last name.';
-        if (!EMAIL.test(g.email.trim())) errors.email = 'Enter a valid email, like name@company.com.';
-        if (g.phone.trim() && !PHONE.test(g.phone.trim())) errors.phone = 'Digits only, e.g. +91 98765 43210.';
+        const seen = new Set();
+        [this.guest, ...this.others].forEach((p, i) => {
+            const k = (f) => `${i}.${f}`;
+            const email = p.email.trim().toLowerCase();
+            const phone = p.phone.trim();
+            if (!p.firstName.trim()) errors[k('firstName')] = 'Enter a first name.';
+            if (!p.lastName.trim()) errors[k('lastName')] = 'Enter a last name.';
+            if (i === 0 ? !EMAIL.test(email) : email && !EMAIL.test(email)) {
+                errors[k('email')] = i === 0 ? 'Enter a valid email, like name@company.com.' : 'Enter a valid email, or leave it empty.';
+            } else if (email && seen.has(email)) {
+                errors[k('email')] = 'This email is already used for someone else on this booking.';
+            }
+            if (email) seen.add(email);
+            if (i === 0 && !phone) errors[k('phone')] = 'Enter a phone number so we can reach you.';
+            else if (phone && !PHONE.test(phone)) errors[k('phone')] = 'Digits only, e.g. +91 98765 43210.';
+            if (p.type === 'company' && !p.company.trim()) errors[k('company')] = 'Enter the company name.';
+        });
         this.fieldErrors = errors;
         return Object.keys(errors).length === 0;
+    }
+
+    /** What the server gets: the booker, with the other people inside. Company and job title only count for company attendees. */
+    payload() {
+        const tidy = (p) => ({
+            firstName: p.firstName.trim(),
+            lastName: p.lastName.trim(),
+            email: p.email.trim(),
+            phone: p.phone.trim(),
+            company: p.type === 'company' ? p.company.trim() : '',
+            jobTitle: p.type === 'company' ? p.jobTitle.trim() : ''
+        });
+        return { ...tidy(this.guest), others: this.others.map(tidy) };
+    }
+
+    syncOthers() {
+        const n = Math.max(0, this.seatCount - 1);
+        const kept = this.others.slice(0, n);
+        while (kept.length < n) kept.push(blankPerson());
+        this.others = kept;
+    }
+
+    get hasOthers() {
+        return this.others.length > 0;
+    }
+    get reviewOthers() {
+        return this.others.map((p, i) => ({
+            key: `r${i}`,
+            line: `${`${p.firstName} ${p.lastName}`.trim()} · ${p.type === 'company' ? p.company.trim() : 'Individual'}`
+        }));
     }
 
     // the most tickets one booking can hold: bookings stop at what is left, requests and interest at the usual limit
@@ -627,9 +692,11 @@ export default class GatherlySite extends LightningElement {
     }
     handleFewer() {
         if (!this.atMinTickets) this.seatCount -= 1;
+        this.syncOthers();
     }
     handleMore() {
         if (!this.atMaxTickets) this.seatCount += 1;
+        this.syncOthers();
     }
 
     handleNote(evt) {
@@ -638,7 +705,7 @@ export default class GatherlySite extends LightningElement {
 
     get ticketHint() {
         if (this.maxPick === 1) return "Only 1 ticket left. You'll get its number as soon as you book.";
-        return `Up to ${this.maxPick} per booking. You'll get your ticket numbers as soon as you book.`;
+        return `Up to ${this.maxPick} per booking. Next you'll enter each person's details, and every person gets their own ticket.`;
     }
 
     get requestHint() {
@@ -681,11 +748,10 @@ export default class GatherlySite extends LightningElement {
 
     next() {
         this.formError = undefined;
-        if (this.step === 1 && !this.validateDetails()) return;
-        if (this.step === 1) {
-            // lead first: from here on they are a lead for this event, whether or not they ever pay
-            const guest = Object.fromEntries(Object.entries(this.guest).map(([k, v]) => [k, v.trim()]));
-            captureLead({ eventId: this.event.id, guest }).catch(() => {});
+        if (this.step === 2 && !this.validateDetails()) return;
+        if (this.step === 2) {
+            // lead first: from here on everyone on the booking is a lead for this event, whether or not they ever pay
+            captureLead({ eventId: this.event.id, guest: this.payload() }).catch(() => {});
         }
         this.step += 1;
         this.scrollTop();
@@ -703,7 +769,7 @@ export default class GatherlySite extends LightningElement {
     async submit() {
         this.submitting = true;
         this.formError = undefined;
-        const guest = Object.fromEntries(Object.entries(this.guest).map(([k, v]) => [k, v.trim()]));
+        const guest = this.payload();
         const eventId = this.event.id;
         try {
             if (this.isBookMode) {
@@ -729,7 +795,8 @@ export default class GatherlySite extends LightningElement {
                 try {
                     this.event = await getEvent({ eventId });
                     this.seatCount = Math.max(1, Math.min(this.seatCount, this.maxPick));
-                    this.step = 2;
+                    this.syncOthers();
+                    this.step = 1;
                 } catch (ignored) {
                     // keep the original message
                 }
@@ -998,8 +1065,11 @@ export default class GatherlySite extends LightningElement {
         const d = this.ticket?.eventStart ? new Date(this.ticket.eventStart) : null;
         return d ? `${longDate.format(d)} · ${timeFmt.format(d)}` : '';
     }
+    get ticketBookedByOther() {
+        return Boolean(this.ticket?.bookedBy) && this.ticket.bookedBy !== this.ticket.guestName;
+    }
     get ticketAdmit() {
-        return `Admit ${this.ticket?.seats || 1}`;
+        return 'Admit 1';
     }
     /** The code is drawn here from its rows of 0 and 1: one small vector picture, sharp at any size, nothing to download. */
     get ticketQr() {
@@ -1236,8 +1306,16 @@ export default class GatherlySite extends LightningElement {
                 card.label = 'Expired';
                 card.detail = b.eventOver ? '' : 'This one ran out before it was paid.';
         }
+        card.people = (b.people || []).map((p, i) => ({
+            key: `${b.manageToken}-${i}`,
+            name: p.name,
+            line: [p.isBooker ? 'you' : '', p.ticketNumber ? `ticket ${p.ticketNumber}` : ''].filter(Boolean).join(' · '),
+            ticketToken: p.ticketToken,
+            hasTicket: Boolean(p.ticketToken)
+        }));
+        card.showPeople = card.people.length > 1;
         card.hasPay = Boolean(b.payToken);
-        card.hasTicket = Boolean(b.ticketToken);
+        card.hasTicket = Boolean(b.ticketToken) && !card.showPeople;
         return card;
     }
     get mineShown() {

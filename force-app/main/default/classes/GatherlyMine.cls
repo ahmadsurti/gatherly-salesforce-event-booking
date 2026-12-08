@@ -46,6 +46,22 @@ public without sharing class GatherlyMine {
         public String payToken; // when there is a live pay link to open
         @AuraEnabled
         public String ticketToken; // when confirmed
+        @AuraEnabled
+        public List<Person> people = new List<Person>();
+    }
+
+    /** One person on a booking, with their own ticket once the booking is confirmed. */
+    public class Person {
+        @AuraEnabled
+        public String name;
+        @AuraEnabled
+        public String ticketNumber;
+        @AuraEnabled
+        public String ticketToken; // only when the booking is confirmed
+        @AuraEnabled
+        public Boolean isBooker;
+        @AuraEnabled
+        public Boolean hasEmail; // a person with an email was sent their own ticket
     }
 
     public class Mine {
@@ -143,6 +159,16 @@ public without sharing class GatherlyMine {
                 lines.get(eventId).add(w.Id);
             }
         }
+        Map<Id, List<Attendee__c>> crowd = new Map<Id, List<Attendee__c>>();
+        for (Attendee__c a : [
+            SELECT Booking__c, Position__c, First_Name__c, Last_Name__c, Email__c, Seat_Label__c, Ticket_Token__c
+            FROM Attendee__c WHERE Booking__c IN :ids WITH SYSTEM_MODE ORDER BY Position__c ASC
+        ]) {
+            if (!crowd.containsKey(a.Booking__c)) {
+                crowd.put(a.Booking__c, new List<Attendee__c>());
+            }
+            crowd.get(a.Booking__c).add(a);
+        }
         List<Booking> out = new List<Booking>();
         for (Opportunity o : rows) {
             Booking b = new Booking();
@@ -158,6 +184,15 @@ public without sharing class GatherlyMine {
             b.seatLabels = o.Seat_Labels__c;
             b.isVip = o.Is_VIP__c == true;
             setStatus(b, o, lines.get(o.Event__c), now);
+            for (Attendee__c a : crowd.containsKey(o.Id) ? crowd.get(o.Id) : new List<Attendee__c>()) {
+                Person p = new Person();
+                p.name = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();
+                p.ticketNumber = a.Seat_Label__c;
+                p.ticketToken = b.status == 'CONFIRMED' ? a.Ticket_Token__c : null;
+                p.isBooker = a.Position__c == 1;
+                p.hasEmail = a.Email__c != null;
+                b.people.add(p);
+            }
             out.add(b);
         }
         return out;

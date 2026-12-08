@@ -55,14 +55,22 @@ public without sharing class GatherlyCheckout {
 
     private static final String BOOKING_FIELDS =
         'Id, Event__c, StageName, Seats__c, Seat_Labels__c, Is_VIP__c, Hold_Expires__c, Approval_Expires__c, Pay_Token__c, Payment_Ref__c, ' +
-        'Reference__c, Waitlist_Offer__c, Wants_VIP__c, Needs_Refund__c, Gateway_Payment_Id__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c';
+        'Reference__c, Waitlist_Offer__c, Wants_VIP__c, Needs_Refund__c, Gateway_Payment_Id__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c, Guest_Company__c, Contact__c, Lead__c, Ticket_Token__c';
 
     // ---------------------------------------------------------------- 1. lead first
 
-    /** Called when the guest finishes the details step, so even someone who never pays is a lead. */
+    /**
+     * Called when the guest finishes the details step, so even someone who never pays is a lead. Every person on the booking who gave an
+     * email is a lead now; a person without one gets their lead when the booking is made (nothing could match it to this one).
+     */
     public static void captureLead(Id eventId, GatherlyService.Guest guest) {
-        GatherlyService.Guest g = GatherlyService.clean(guest);
-        GatherlyService.leadFor(g, GatherlyService.getEvent(eventId));
+        List<GatherlyService.Guest> people = GatherlyService.people(guest, 1 + (guest.others == null ? 0 : guest.others.size()));
+        Product2 e = GatherlyService.getEvent(eventId);
+        for (GatherlyService.Guest p : people) {
+            if (p.email != null) {
+                GatherlyService.leadFor(p, e);
+            }
+        }
     }
 
     // ---------------------------------------------------------------- 2. public seats
@@ -77,18 +85,19 @@ public without sharing class GatherlyCheckout {
     }
 
     private static Checkout start(Id eventId, GatherlyService.Guest guest, List<String> seatLabels, Integer tickets) {
-        GatherlyService.Guest g = GatherlyService.clean(guest);
         Set<String> wanted = seatLabels == null ? null : GatherlyService.wantedSeats(seatLabels);
         if (wanted == null) {
             GatherlyService.assertSeatCount(tickets);
         }
+        List<GatherlyService.Guest> people = GatherlyService.people(guest, wanted == null ? tickets : wanted.size());
+        GatherlyService.Guest g = people[0];
         Product2 preview = GatherlyService.getEvent(eventId);
         Decimal amount = GatherlyPricing.ticketPrice(preview) * (wanted == null ? tickets : wanted.size());
         if (amount <= 0) {
             // free event: nothing to pay, book it straight away (still lead first, then converted)
             Checkout done = new Checkout();
             done.state = 'CONFIRMED';
-            done.result = wanted == null ? GatherlyService.bookTickets(eventId, g, tickets) : GatherlyService.bookSeats(eventId, g, seatLabels);
+            done.result = wanted == null ? GatherlyService.bookTickets(eventId, guest, tickets) : GatherlyService.bookSeats(eventId, guest, seatLabels);
             return done;
         }
         Savepoint sp = Database.setSavepoint();
@@ -105,6 +114,7 @@ public without sharing class GatherlyCheckout {
             o.Hold_Expires__c = System.now().addMinutes(GatherlyPayments.holdMinutes());
             o.Payment_Ref__c = GatherlyPayments.token();
             GatherlyService.saveBooking(o, e, false);
+            GatherlyAttendees.add(o, e, people); // everyone on the booking is a lead now
             GatherlyService.insertSeats(o.Id, eventId, sorted, false); // the hold: unique Seat_Key__c keeps everyone else out
 
             Checkout c = new Checkout();
@@ -293,7 +303,7 @@ public without sharing class GatherlyCheckout {
                 GatherlyService.insertSeats(o.Id, e.Id, seats, o.Is_VIP__c == true);
             }
             seats.sort();
-            o.Contact__c = GatherlyService.findOrCreateContact(GatherlyService.guestOf(o), e.Event_Owner__c, e.Id); // lead converts HERE
+            o.Contact__c = GatherlyAttendees.confirm(o, e, seats); // every person's lead converts HERE, into their own contact and account
             o.AccountId = [SELECT AccountId FROM Contact WHERE Id = :o.Contact__c WITH SYSTEM_MODE].AccountId;
             o.StageName = 'Confirmed';
             o.Hold_Expires__c = null;

@@ -385,7 +385,7 @@ private class GatherlyServiceTest {
         Assert.areEqual(1, o.OpportunityLineItems.size());
         Assert.areEqual(2, o.OpportunityLineItems[0].Quantity);
         Assert.isNotNull(o.AccountId, 'the booking sits on the guest account');
-        Assert.areEqual(1, o.OpportunityContactRoles.size(), 'and the guest is its contact');
+        Assert.areEqual(2, o.OpportunityContactRoles.size(), 'and each of the two people is a contact on it');
         Assert.areEqual(r.reference, o.Reference__c);
     }
 

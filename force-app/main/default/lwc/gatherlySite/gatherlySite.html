@@ -240,35 +240,6 @@
 
                     <template lwc:if={isStep1}>
                         <div class="fields">
-                            <label class="field">
-                                <span>First name</span>
-                                <input class={firstNameClass} name="firstName" value={guest.firstName} oninput={handleInput} autocomplete="given-name" maxlength="40" required />
-                                <template lwc:if={err.firstName}><small>{err.firstName}</small></template>
-                            </label>
-                            <label class="field">
-                                <span>Last name</span>
-                                <input class={lastNameClass} name="lastName" value={guest.lastName} oninput={handleInput} autocomplete="family-name" maxlength="80" required />
-                                <template lwc:if={err.lastName}><small>{err.lastName}</small></template>
-                            </label>
-                            <label class="field">
-                                <span>Email</span>
-                                <input class={emailClass} name="email" type="email" value={guest.email} oninput={handleInput} autocomplete="email" maxlength="80" required />
-                                <template lwc:if={err.email}><small>{err.email}</small></template>
-                            </label>
-                            <label class="field">
-                                <span>Phone <em>optional</em></span>
-                                <input class={phoneClass} name="phone" type="tel" value={guest.phone} oninput={handleInput} autocomplete="tel" maxlength="20" />
-                                <template lwc:if={err.phone}><small>{err.phone}</small></template>
-                            </label>
-                            <label class="field field--wide">
-                                <span>Company <em>optional</em></span>
-                                <input class="input" name="company" value={guest.company} oninput={handleInput} autocomplete="organization" maxlength="120" />
-                            </label>
-                        </div>
-                    </template>
-
-                    <template lwc:if={isStep2}>
-                        <div class="fields">
                             <div class="field">
                                 <span>How many tickets?</span>
                                 <div class="stepper" role="group" aria-label="Number of tickets">
@@ -292,12 +263,64 @@
                         </div>
                     </template>
 
+                    <template lwc:if={isStep2}>
+                        <div class="people">
+                            <template for:each={people} for:item="p">
+                                <div key={p.key} class="person" role="group" aria-label={p.heading}>
+                                    <h2 class="person__title">{p.heading}</h2>
+                                    <div class="seg" role="group" aria-label="Individual or company">
+                                        <button type="button" class={p.indClass} data-index={p.index} data-type="individual" aria-pressed={p.indPressed} onclick={handleType}>Individual</button>
+                                        <button type="button" class={p.coClass} data-index={p.index} data-type="company" aria-pressed={p.coPressed} onclick={handleType}>Company</button>
+                                    </div>
+                                    <div class="fields">
+                                        <label class="field">
+                                            <span>First name</span>
+                                            <input class={p.cls.firstName} name="firstName" data-index={p.index} value={p.firstName} oninput={handlePersonInput} autocomplete={p.ac.given} maxlength="40" />
+                                            <template lwc:if={p.err.firstName}><small>{p.err.firstName}</small></template>
+                                        </label>
+                                        <label class="field">
+                                            <span>Last name</span>
+                                            <input class={p.cls.lastName} name="lastName" data-index={p.index} value={p.lastName} oninput={handlePersonInput} autocomplete={p.ac.family} maxlength="80" />
+                                            <template lwc:if={p.err.lastName}><small>{p.err.lastName}</small></template>
+                                        </label>
+                                        <label class="field">
+                                            <template lwc:if={p.isBooker}><span>Email</span></template>
+                                            <template lwc:else><span>Email <em>optional</em></span></template>
+                                            <input class={p.cls.email} name="email" data-index={p.index} type="email" value={p.email} oninput={handlePersonInput} autocomplete={p.ac.email} maxlength="80" />
+                                            <template lwc:if={p.err.email}><small>{p.err.email}</small></template>
+                                        </label>
+                                        <label class="field">
+                                            <template lwc:if={p.isBooker}><span>Phone</span></template>
+                                            <template lwc:else><span>Phone <em>optional</em></span></template>
+                                            <input class={p.cls.phone} name="phone" data-index={p.index} type="tel" value={p.phone} oninput={handlePersonInput} autocomplete={p.ac.tel} maxlength="20" />
+                                            <template lwc:if={p.err.phone}><small>{p.err.phone}</small></template>
+                                        </label>
+                                        <template lwc:if={p.isCompany}>
+                                            <label class="field">
+                                                <span>Company</span>
+                                                <input class={p.cls.company} name="company" data-index={p.index} value={p.company} oninput={handlePersonInput} autocomplete={p.ac.org} maxlength="120" />
+                                                <template lwc:if={p.err.company}><small>{p.err.company}</small></template>
+                                            </label>
+                                            <label class="field">
+                                                <span>Job title <em>optional</em></span>
+                                                <input class="input" name="jobTitle" data-index={p.index} value={p.jobTitle} oninput={handlePersonInput} maxlength="80" />
+                                            </label>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
+                        </div>
+                    </template>
+
                     <template lwc:if={isStep3}>
                         <dl class="facts facts--review">
                             <div><dt>Event</dt><dd>{ev.name}</dd></div>
                             <div><dt>When</dt><dd>{ev.dateLabel} · {ev.timeLabel}</dd></div>
                             <div><dt>Where</dt><dd>{ev.venueName}, {ev.city}</dd></div>
-                            <div><dt>Guest</dt><dd>{guestName} · {guest.email}</dd></div>
+                            <div><dt>Booked by</dt><dd>{guestName} · {guest.email}</dd></div>
+                            <template lwc:if={hasOthers}>
+                                <div><dt>Also coming</dt><dd class="review__people"><template for:each={reviewOthers} for:item="o"><span key={o.key} class="review__person">{o.line}</span></template></dd></div>
+                            </template>
                             <div><dt>Tickets</dt><dd class="num">{reviewSeats}</dd></div>
                             <template lwc:if={isPaid}><div><dt>Total</dt><dd class="num">{totalLabel}</dd></div></template>
                         </dl>
@@ -517,6 +540,16 @@
                                     <p class="muted">{c.when} · {c.venue}</p>
                                     <p class="mine__meta">{c.tickets} · {c.reference}</p>
                                     <template lwc:if={c.detail}><p class="mine__detail">{c.detail}</p></template>
+                                    <template lwc:if={c.showPeople}>
+                                        <ul class="mine__people">
+                                            <template for:each={c.people} for:item="p">
+                                                <li key={p.key} class="mine__person">
+                                                    <span>{p.name} <span class="mine__person-line">{p.line}</span></span>
+                                                    <template lwc:if={p.hasTicket}><button class="link" data-token={p.ticketToken} onclick={handleMineTicket}>Open ticket</button></template>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                    </template>
                                     <div class="actions actions--start">
                                         <template lwc:if={c.hasPay}>
                                             <button class="btn btn-primary btn--sm" data-token={c.payToken} onclick={handleMinePay}>Pay now</button>
@@ -541,6 +574,16 @@
                                     </div>
                                     <p class="muted">{c.when} · {c.venue}</p>
                                     <p class="mine__meta">{c.tickets} · {c.reference}</p>
+                                    <template lwc:if={c.showPeople}>
+                                        <ul class="mine__people">
+                                            <template for:each={c.people} for:item="p">
+                                                <li key={p.key} class="mine__person">
+                                                    <span>{p.name} <span class="mine__person-line">{p.line}</span></span>
+                                                    <template lwc:if={p.hasTicket}><button class="link" data-token={p.ticketToken} onclick={handleMineTicket}>Open ticket</button></template>
+                                                </li>
+                                            </template>
+                                        </ul>
+                                    </template>
                                     <template lwc:if={c.hasTicket}>
                                         <div class="actions actions--start">
                                             <button class="btn btn-ghost btn--sm" data-token={c.ticketToken} onclick={handleMineTicket}>Open ticket</button>
@@ -598,7 +641,8 @@
                             </div>
                             <dl class="pass__facts">
                                 <div><dt>Guest</dt><dd>{ticket.guestName}</dd></div>
-                                <div><dt>Ticket numbers</dt><dd>{ticket.seatLabels}</dd></div>
+                                <template lwc:if={ticketBookedByOther}><div><dt>Booked by</dt><dd>{ticket.bookedBy}</dd></div></template>
+                                <div><dt>Ticket number</dt><dd>{ticket.seatLabels}</dd></div>
                             </dl>
                             <p class="pass__admit">{ticketAdmit}</p>
                         </article>

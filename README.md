@@ -23,14 +23,15 @@ Gatherly is an event-booking platform built entirely on Salesforce. Events are `
 | **Public site** | One LWC (`gatherlySite`) on an Experience Cloud LWR site: event list with on-page filters, event page, booking, contact form, ticket page and My events. Guests never get record access; the site calls `GatherlySiteController` only. |
 | **Booking and seat holds** | The guest chooses 1 to 10 tickets; the first free seat numbers are assigned under a `FOR UPDATE` lock on the event. Seats are held as real `Booked_Seat__c` rows for 7 minutes (a setting), and a unique `Seat_Key__c` makes the database refuse a double booking. |
 | **Payments** | `GatherlyPaymentGateway` interface with two implementations: `GatherlyRazorpayGateway` and a test gateway, `GatherlyFakeGateway`. Razorpay is browser-only; a booking is confirmed only by Razorpay's signed webhook, and only when the paid amount in paise matches the price. |
-| **Lead to customer** | A guest is a Lead for that event until paid. Payment converts the Lead into a new Account and Contact and confirms the Opportunity. A failed or abandoned payment frees the seats and leaves a Lead. |
-| **QR tickets** | `GatherlyQr` is a small QR encoder (byte mode, error correction M, versions 1 to 6). The code is drawn as an HTML table for the email and as rows for the ticket page (`?ticket=<token>`), which shows valid, void or invalid. |
+| **Group bookings** | The ticket counter sets the number of people. Person 1 is the booker; every other ticket needs that person's first and last name, Individual or Company, company name (if Company), optional job title and, optionally, an email and phone. Each person is stored as an `Attendee__c` (master-detail to the Opportunity, so deleting a booking deletes its attendees). The booker pays the total; payment, VIP approval and waitlist are all or nothing for the whole booking. Emails must be unique within a booking. |
+| **Lead to customer** | Every person in a booking is their own Lead for that event until paid. Payment converts each Lead into its own Contact and Account and confirms the Opportunity. Accounts are never shared or reused: five people from the same company make five same-named Accounts, and an individual's Account is named after them. A failed or abandoned payment frees the seats and leaves the Leads. |
+| **QR tickets** | `GatherlyQr` is a small QR encoder (byte mode, error correction M, versions 1 to 6). Each person gets their own ticket and token. The code is drawn as an HTML table for the email and as rows for the ticket page (`?ticket=<token>`), which shows valid, void or invalid, the guest, who booked it and the seat. Attendees with an email get their ticket directly (`Gatherly_Attendee_Ticket_Email` flow); the booker's confirmation lists everyone's ticket links, so people without an email are still covered. |
 | **Waitlist** | The Interested stage is the waitlist, first come first served. When seats come back, `GatherlyWaitlist.offer` emails a pay link to about twice as many people as there are free seats; the first to pay wins and the rest keep their place. |
 | **VIP requests** | Extra VIP seats sit at the back on top of capacity and open only when the regular seats are gone. An Approver decides each request; the approval email carries a pay link. Guarded by the custom permission *Gatherly: Approve Requests*, in the UI and in Apex. |
 | **My events (no login)** | A device remembers the secrets of its own bookings in browser storage. On a new device the guest types an email and receives a one-time link; the reply is identical whether or not the address has booked, so typing an email never reveals bookings. |
 | **Live event page** | The "How full is it?" vessel (`gatherlyVessel`) polls `GatherlySiteController.pulse` every 20 seconds while the tab is visible, and refreshes on tap. |
 | **Leads** | Contact form checked by Cloudflare Turnstile, Email-to-Lead through an Email Service (`GatherlyEmailLeadHandler`), lead queues, duplicate and matching rules that warn only, and a merge handler that keeps the loser's emails, phones and names. |
-| **Emails** | Six record-triggered flows call workflow email alerts: booking confirmed (with QR), VIP approved, waitlist offer, My events link, event invite, enquiry received. |
+| **Emails** | Seven record-triggered flows call workflow email alerts: booking confirmed (with QR and every attendee's ticket link), attendee ticket, VIP approved, waitlist offer, My events link, event invite, enquiry received. |
 | **Organizer workspace** | Organizer dashboard, approver inbox, seat maps on the event and venue record pages, custom record pages for Lead, Contact and Account. |
 | **Hold sweeper** | `GatherlyHoldSweeper` runs every 15 minutes (four scheduled jobs), releases lapsed holds and then offers the freed seats to the waitlist. |
 
@@ -147,8 +148,8 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 **As a guest (no login)**
 
 1. Open the site and filter the events if you like.
-2. Open an event and choose how many tickets (1 to 10). Enter your details and pay.
-3. The seats are held for 7 minutes. After Razorpay's webhook confirms the payment you get an email with the QR ticket, and the booking appears under **My events** on that device.
+2. Open an event and choose how many tickets (1 to 10). The steps are Tickets, Details, Review. In Details, enter yours (email and phone required) and the name and type of everyone else, then pay.
+3. The seats are held for 7 minutes. After Razorpay's webhook confirms the payment you get an email with the QR ticket and a link to each person's ticket; people who gave an email get their own copy. The booking, with one ticket button per person, appears under **My events** on that device.
 4. If the event is full, join the **waitlist**. When a seat frees up you get a pay link; the first to pay gets it.
 5. If the event has VIP seats, request one. After approval you get a pay link.
 6. On a new device, open **My events**, type your email and use the one-time link you are emailed.
@@ -165,12 +166,13 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 
 ## Booking rules
 
-- A guest becomes a Lead for the event. Paid means a new Account and Contact; duplicates only warn and are merged by hand.
+- Every person in a booking becomes a Lead for the event. Paid means a new Account and Contact for each person, never shared; duplicates only warn and are merged by hand.
+- All events are paid, so every booking needs attendee details. Seats go to the people in sorted order (person 1 gets the first seat).
 - **Offer window** for waitlist offers: 24 h if the event is more than 3 days away, 6 h inside 3 days, 1 h on the last day, never past the start.
 - **VIP seats** are offered to waitlisters only when the event is full, and only to those who wanted VIP.
 - **Late payment:** a payment after the hold ended still confirms if the seats are free; otherwise the booking is flagged **Needs Refund**. Refunds are done by hand in Razorpay.
 - No two events overlap at a venue, and once people have booked, the venue is frozen.
-- Every booking carries three secrets: `Manage_Token__c` (My events), `Pay_Token__c` (pay link) and, once confirmed, `Ticket_Token__c` (QR ticket).
+- Every booking carries three secrets: `Manage_Token__c` (My events), `Pay_Token__c` (pay link) and `Ticket_Token__c` (the booker's QR ticket, set at booking but valid only once confirmed). Every other attendee has a token of their own on `Attendee__c`.
 
 ## Project structure
 

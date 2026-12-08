@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Event_Link__c</fullName><label>Event Link</label><type>Text</type><formula>"https://orgfarm-f671cb47f6-dev-ed.develop.my.site.com/gatherly/" + "?event=" + CASESAFEID(Booking__r.Event__c)</formula><formulaTreatBlanksAs>BlankAsZero</formulaTreatBlanksAs></CustomField>

@@ -37,10 +37,10 @@ private class GatherlyTicketTest {
         Product2 e = GatherlyService.getEvent(event());
         Opportunity o = GatherlyService.newBooking(e, GatherlyService.clean(guest()), 'Pending Payment', 1);
         insert o;
-        Assert.isNull([SELECT Ticket_Token__c FROM Opportunity WHERE Id = :o.Id].Ticket_Token__c);
+        Assert.isNull([SELECT Ticket_QR_Html__c FROM Opportunity WHERE Id = :o.Id].Ticket_QR_Html__c, 'no code is drawn before payment');
         o.StageName = 'Confirmed';
         update o;
-        Assert.isNotNull([SELECT Ticket_Token__c FROM Opportunity WHERE Id = :o.Id].Ticket_Token__c, 'the ticket appears when it is paid');
+        Assert.isNotNull([SELECT Ticket_QR_Html__c FROM Opportunity WHERE Id = :o.Id].Ticket_QR_Html__c, 'the ticket appears when it is paid');
     }
 
     @IsTest
@@ -72,7 +72,7 @@ private class GatherlyTicketTest {
         Assert.areEqual('Ticket Night', i.eventName);
         Assert.areEqual('Ticket Hall, Surat', i.venue);
         Assert.areEqual(2, i.seats);
-        Assert.areEqual('A1, A2', i.seatLabels);
+        Assert.areEqual('A1', i.seatLabels, 'the booker is person 1, so ticket A1');
         Assert.isFalse(i.isVip);
     }
 

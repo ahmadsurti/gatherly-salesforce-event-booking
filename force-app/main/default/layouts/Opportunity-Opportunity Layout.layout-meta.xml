@@ -300,7 +300,7 @@
             </layoutItem>
         </relatedContentItems>
     </relatedContent>
-    <relatedLists><fields>NAME</fields><fields>Seat_Label__c</fields><fields>Is_VIP__c</fields><relatedList>Booked_Seat__c.Opportunity__c</relatedList></relatedLists><relatedLists>
+    <relatedLists><fields>NAME</fields><fields>Position__c</fields><fields>First_Name__c</fields><fields>Last_Name__c</fields><fields>Attendee_Type__c</fields><fields>Company__c</fields><fields>Email__c</fields><fields>Seat_Label__c</fields><relatedList>Attendee__c.Booking__c</relatedList></relatedLists><relatedLists><fields>NAME</fields><fields>Seat_Label__c</fields><fields>Is_VIP__c</fields><relatedList>Booked_Seat__c.Opportunity__c</relatedList></relatedLists><relatedLists>
         <fields>Product2</fields>
         <fields>Quantity</fields>
         <fields>UnitPrice</fields>

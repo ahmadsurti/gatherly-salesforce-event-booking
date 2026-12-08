@@ -34,7 +34,11 @@ public without sharing class GatherlyService {
         @AuraEnabled
         public String phone { get; set; }
         @AuraEnabled
-        public String company { get; set; }
+        public String company { get; set; } // a company attendee's company; empty for an individual
+        @AuraEnabled
+        public String jobTitle { get; set; }
+        @AuraEnabled
+        public List<Guest> others { get; set; } // booker only: the other people on the booking, in order (tickets - 1 of them)
     }
 
     public class Result {
@@ -172,11 +176,7 @@ public without sharing class GatherlyService {
         if (g == null) {
             throw new GatherlyException('Please fill in your details.');
         }
-        g.firstName = String.isBlank(g.firstName) ? null : g.firstName.trim().left(40);
-        g.lastName = String.isBlank(g.lastName) ? null : g.lastName.trim().left(80);
-        g.email = String.isBlank(g.email) ? null : g.email.trim().toLowerCase();
-        g.phone = String.isBlank(g.phone) ? null : g.phone.trim();
-        g.company = String.isBlank(g.company) ? null : g.company.trim().left(120);
+        trim(g);
         if ((firstNameRequired && g.firstName == null) || g.lastName == null) {
             throw new GatherlyException('Please enter your first and last name.');
         }
@@ -187,6 +187,69 @@ public without sharing class GatherlyService {
             throw new GatherlyException('Please enter a valid phone number.');
         }
         return g;
+    }
+
+    private static void trim(Guest g) {
+        g.firstName = String.isBlank(g.firstName) ? null : g.firstName.trim().left(40);
+        g.lastName = String.isBlank(g.lastName) ? null : g.lastName.trim().left(80);
+        g.email = String.isBlank(g.email) ? null : g.email.trim().toLowerCase();
+        g.phone = String.isBlank(g.phone) ? null : g.phone.trim();
+        g.company = String.isBlank(g.company) ? null : g.company.trim().left(120);
+        g.jobTitle = String.isBlank(g.jobTitle) || g.company == null ? null : g.jobTitle.trim().left(80); // a job title belongs to a company attendee
+    }
+
+    /**
+     * A guest who calls the site API must give the booker's phone and every other person's details: one entry in others per extra
+     * ticket. Internal callers (tests, data loads) may leave others empty and get placeholder people instead (see people).
+     */
+    public static void requireDetails(Guest booker, Integer tickets) {
+        if (booker == null || String.isBlank(booker.phone)) {
+            throw new GatherlyException('Please enter a phone number so we can reach you about this booking.');
+        }
+        Integer others = booker.others == null ? 0 : booker.others.size();
+        if (tickets != null && others != tickets - 1) {
+            throw new GatherlyException('Please fill in the details of all ' + tickets + ' people.');
+        }
+    }
+
+    /**
+     * Everyone on a booking, booker first, each cleaned. The booker needs an email; the others only need a name, and an email or phone
+     * only if given (not every guest has one). Emails must differ, because an email is how a person's ticket and lead are found.
+     */
+    public static List<Guest> people(Guest booker, Integer tickets) {
+        Guest first = clean(booker);
+        List<Guest> out = new List<Guest>{ first };
+        Set<String> emails = new Set<String>{ first.email };
+        List<Guest> rest = first.others;
+        for (Integer i = 0; i < tickets - 1; i++) {
+            Guest p;
+            if (rest == null) {
+                p = new Guest(); // placeholder: only internal callers leave others empty
+                p.firstName = 'Guest ' + (i + 2);
+                p.lastName = 'of ' + first.firstName + ' ' + first.lastName;
+            } else {
+                p = i < rest.size() ? rest[i] : null;
+                if (p == null) {
+                    throw new GatherlyException('Please fill in the details of all ' + tickets + ' people.');
+                }
+                trim(p);
+                String who = 'person ' + (i + 2);
+                if (p.firstName == null || p.lastName == null) {
+                    throw new GatherlyException('Please enter the first and last name of ' + who + '.');
+                }
+                if (p.email != null && !EMAIL.matcher(p.email).matches()) {
+                    throw new GatherlyException('Please enter a valid email for ' + who + ', or leave it empty.');
+                }
+                if (p.phone != null && !PHONE.matcher(p.phone).matches()) {
+                    throw new GatherlyException('Please enter a valid phone number for ' + who + ', or leave it empty.');
+                }
+                if (p.email != null && !emails.add(p.email)) {
+                    throw new GatherlyException('The email ' + p.email + ' is used for two people. Each email can be used once; leave it empty for guests who have none.');
+                }
+            }
+            out.add(p);
+        }
+        return out;
     }
 
     /** A booking, request or interest is an Opportunity on the event's Product; its stage says which. */
@@ -203,7 +266,8 @@ public without sharing class GatherlyService {
             Guest_Last_Name__c = g.lastName,
             Guest_Email__c = g.email,
             Guest_Phone__c = g.phone,
-            Guest_Company__c = g.company
+            Guest_Company__c = g.company,
+            Ticket_Token__c = GatherlyPayments.token() // the booker's own ticket; it only shows as valid once the booking is Confirmed
         );
     }
 
@@ -236,6 +300,17 @@ public without sharing class GatherlyService {
         if (o.Contact__c != null) {
             insert as system new OpportunityContactRole(OpportunityId = o.Id, ContactId = o.Contact__c, IsPrimary = true);
         }
+    }
+
+    public static Guest guestOf(Attendee__c a) {
+        Guest g = new Guest();
+        g.firstName = a.First_Name__c;
+        g.lastName = a.Last_Name__c;
+        g.email = a.Email__c;
+        g.phone = a.Phone__c;
+        g.company = a.Company__c;
+        g.jobTitle = a.Job_Title__c;
+        return g;
     }
 
     public static Guest guestOf(Opportunity r) {
@@ -273,11 +348,12 @@ public without sharing class GatherlyService {
     }
 
     private static Result book(Id eventId, Guest guest, List<String> seatLabels, Integer tickets) {
-        Guest g = clean(guest);
         Set<String> wanted = seatLabels == null ? null : wantedSeats(seatLabels);
         if (wanted == null) {
             assertSeatCount(tickets);
         }
+        List<Guest> people = people(guest, wanted == null ? tickets : wanted.size());
+        Guest g = people[0];
 
         Savepoint sp = Database.setSavepoint();
         try {
@@ -288,9 +364,13 @@ public without sharing class GatherlyService {
             Opportunity reg = newBooking(e, g, CONFIRMED, sorted.size());
             reg.Seat_Labels__c = String.join(sorted, ', ');
             reg.Lead__c = leadFor(g, e); // lead first, always: it is converted below because the seats are paid for (or free)
-            reg.Contact__c = findOrCreateContact(g, e.Event_Owner__c, eventId);
             saveBooking(reg, e, false);
+            GatherlyAttendees.add(reg, e, people);
             insertSeats(reg.Id, eventId, sorted, false);
+            reg.Contact__c = GatherlyAttendees.confirm(reg, e, sorted); // every person's lead becomes their own contact and account
+            reg.AccountId = [SELECT AccountId FROM Contact WHERE Id = :reg.Contact__c WITH SYSTEM_MODE].AccountId;
+            update as system reg;
+            linkContactRole(reg);
             return resultOf(reg.Id, sorted);
         } catch (Exception ex) {
             Database.rollback(sp);
@@ -356,8 +436,9 @@ public without sharing class GatherlyService {
     // ---------------------------------------------------------------- 2. VIP special request
 
     public static Result requestVip(Id eventId, Guest guest, Integer seats, String note) {
-        Guest g = clean(guest);
         assertSeatCount(seats);
+        List<Guest> people = people(guest, seats);
+        Guest g = people[0];
         Product2 e = getEvent(eventId);
         assertOpen(e);
         if (optionFor(e, seats) != 'REQUEST') {
@@ -380,14 +461,16 @@ public without sharing class GatherlyService {
         reg.Is_VIP__c = true;
         reg.Lead__c = leadFor(g, e); // a lead from the moment they ask; a contact only once they have paid
         saveBooking(reg, e, true);
+        GatherlyAttendees.add(reg, e, people);
         return resultOf(reg.Id, new List<String>());
     }
 
     // ---------------------------------------------------------------- 3. interested list
 
     public static Result joinInterested(Id eventId, Guest guest, Integer seats) {
-        Guest g = clean(guest);
         assertSeatCount(seats);
+        List<Guest> people = people(guest, seats);
+        Guest g = people[0];
         Product2 e = getEvent(eventId);
         assertOpen(e);
         if (optionFor(e, seats) != 'INTEREST') {
@@ -396,6 +479,7 @@ public without sharing class GatherlyService {
         Opportunity reg = newBooking(e, g, INTERESTED, seats);
         reg.Lead__c = leadFor(g, e);
         saveBooking(reg, e, false);
+        GatherlyAttendees.add(reg, e, people);
         return resultOf(reg.Id, new List<String>());
     }
 
@@ -469,9 +553,17 @@ public without sharing class GatherlyService {
      */
     public static Id findOrCreateContact(Guest g, Id ownerId, Id eventId) {
         Lead lead = openLeadFor(g.email, eventId);
+        return contactFor(g, lead == null ? null : lead.Id, ownerId);
+    }
+
+    /**
+     * One person's own new Account and Contact, made from their lead. A company attendee's Account is named after the company, an
+     * individual's after themselves. Nothing is shared: five people from one company make five Accounts (the duplicate rules only warn).
+     */
+    public static Id contactFor(Guest g, Id leadId, Id ownerId) {
         Account acc = newAccount(g, ownerId);
-        if (lead != null) {
-            Id converted = convertLead(lead.Id, acc.Id, ownerId);
+        if (leadId != null) {
+            Id converted = convertLead(leadId, acc.Id, ownerId);
             if (converted != null) {
                 return converted;
             }
@@ -479,6 +571,7 @@ public without sharing class GatherlyService {
         Contact c = new Contact(
             FirstName = g.firstName,
             LastName = g.lastName,
+            Title = g.jobTitle,
             Email = g.email,
             Phone = g.phone,
             AccountId = acc.Id,
@@ -491,6 +584,9 @@ public without sharing class GatherlyService {
 
     /** The open lead for this person and event; failing that, an open lead that is not tied to any event yet. */
     public static Lead openLeadFor(String email, Id eventId) {
+        if (String.isBlank(email)) {
+            return null; // a person without an email can never be matched to an earlier lead
+        }
         List<Lead> leads = [
             SELECT Id
             FROM Lead
@@ -524,13 +620,17 @@ public without sharing class GatherlyService {
         return a;
     }
 
+    private static String convertedLabel;
+
     private static Id convertLead(Id leadId, Id accountId, Id ownerId) {
         try {
-            LeadStatus convertedStatus = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = TRUE WITH SYSTEM_MODE LIMIT 1];
+            if (convertedLabel == null) {
+                convertedLabel = [SELECT MasterLabel FROM LeadStatus WHERE IsConverted = TRUE WITH SYSTEM_MODE LIMIT 1].MasterLabel;
+            }
             Database.LeadConvert lc = new Database.LeadConvert();
             lc.setLeadId(leadId);
             lc.setAccountId(accountId);
-            lc.setConvertedStatus(convertedStatus.MasterLabel);
+            lc.setConvertedStatus(convertedLabel);
             lc.setDoNotCreateOpportunity(true);
             lc.setOwnerId(ownerId);
             Database.DMLOptions opts = new Database.DMLOptions();
@@ -556,6 +656,7 @@ public without sharing class GatherlyService {
             l.LastName = g.lastName;
             l.Email = g.email;
             l.Company = g.company != null ? g.company : 'Individual';
+            l.Title = g.jobTitle;
             l.LeadSource = 'Web';
             l.OwnerId = leadOwnerFor(e);
         } else {
@@ -569,12 +670,18 @@ public without sharing class GatherlyService {
     }
 
     /** New leads go to the queue set on the event's type (the team that follows up that kind of event), else the event owner. */
+    private static final Map<String, Id> queueIds = new Map<String, Id>(); // a group of ten people is ten leads, one queue lookup
+
     private static Id leadOwnerFor(Product2 e) {
         String queue = e.Type__r?.Lead_Queue__c;
         if (String.isNotBlank(queue)) {
-            List<Group> q = [SELECT Id FROM Group WHERE Type = 'Queue' AND DeveloperName = :queue.trim() WITH SYSTEM_MODE LIMIT 1];
-            if (!q.isEmpty()) {
-                return q[0].Id;
+            queue = queue.trim();
+            if (!queueIds.containsKey(queue)) {
+                List<Group> q = [SELECT Id FROM Group WHERE Type = 'Queue' AND DeveloperName = :queue WITH SYSTEM_MODE LIMIT 1];
+                queueIds.put(queue, q.isEmpty() ? null : q[0].Id);
+            }
+            if (queueIds.get(queue) != null) {
+                return queueIds.get(queue);
             }
         }
         return e.Event_Owner__c;

@@ -1,6 +1,7 @@
 /**
- * The ticket of a confirmed booking. When a booking becomes Confirmed it gets a secret Ticket_Token__c and its QR code for the
- * confirmation email (Ticket_QR_Html__c, drawn by GatherlyQr as a table, so there is no picture file to host: a site guest can
+ * A person's ticket. Every person on a booking (Attendee__c) has a secret Ticket_Token__c; the booker's is the booking's own. When a
+ * booking becomes Confirmed the booking gets its QR code for the confirmation email, and each attendee with an email gets theirs
+ * (GatherlyAttendees.confirm) (Ticket_QR_Html__c, drawn by GatherlyQr as a table, so there is no picture file to host: a site guest can
  * create files but not publish them). The email links to the ticket page: the site opens ?ticket=<token> and draws the same code
  * full size, ready to be scanned at the door. The code holds that same link, so a phone camera is all the door staff need.
  */
@@ -24,9 +25,11 @@ public without sharing class GatherlyTicket {
         @AuraEnabled
         public String venue;
         @AuraEnabled
-        public Integer seats;
+        public String bookedBy; // the booker, shown when the ticket is someone else's
         @AuraEnabled
-        public String seatLabels;
+        public Integer seats; // tickets on the whole booking
+        @AuraEnabled
+        public String seatLabels; // this person's ticket number
         @AuraEnabled
         public Boolean isVip;
         @AuraEnabled
@@ -46,15 +49,23 @@ public without sharing class GatherlyTicket {
             if (String.isBlank(o.Ticket_Token__c)) {
                 o.Ticket_Token__c = GatherlyPayments.token();
             }
-            if (String.isBlank(o.Ticket_QR_Html__c) && made < MAX_CODES_PER_TRANSACTION) {
-                made++;
-                try {
-                    o.Ticket_QR_Html__c = GatherlyQr.html(GatherlyQr.encode(link(o.Ticket_Token__c)), EMAIL_MODULE_PX);
-                } catch (Exception ex) {
-                    // the booking must still save: the email then has the link, and the next save of the booking tries again
-                    System.debug(LoggingLevel.WARN, 'Ticket QR failed: ' + ex.getMessage());
-                }
+            if (String.isBlank(o.Ticket_QR_Html__c)) {
+                o.Ticket_QR_Html__c = qrHtml(o.Ticket_Token__c);
             }
+        }
+    }
+
+    /** The QR code as an email table, or null if it cannot be drawn (the email then has the link, and the next save tries again). */
+    public static String qrHtml(String token) {
+        if (made >= MAX_CODES_PER_TRANSACTION) {
+            return null;
+        }
+        made++;
+        try {
+            return GatherlyQr.html(GatherlyQr.encode(link(token)), EMAIL_MODULE_PX);
+        } catch (Exception ex) {
+            System.debug(LoggingLevel.WARN, 'Ticket QR failed: ' + ex.getMessage());
+            return null;
         }
     }
 
@@ -65,11 +76,12 @@ public without sharing class GatherlyTicket {
             i.state = 'INVALID';
             return i;
         }
-        List<Opportunity> rows = [
+        List<Attendee__c> rows = [
             SELECT
-                Reference__c, StageName, Seats__c, Seat_Labels__c, Is_VIP__c, Guest_First_Name__c, Guest_Last_Name__c,
-                Event__r.Name, Event__r.Start__c, Event__r.Venue__r.Name, Event__r.Venue__r.City__c
-            FROM Opportunity
+                First_Name__c, Last_Name__c, Seat_Label__c, Booking__r.Reference__c, Booking__r.StageName, Booking__r.Seats__c, Booking__r.Is_VIP__c,
+                Booking__r.Guest_First_Name__c, Booking__r.Guest_Last_Name__c, Booking__r.Event__r.Name, Booking__r.Event__r.Start__c,
+                Booking__r.Event__r.Venue__r.Name, Booking__r.Event__r.Venue__r.City__c
+            FROM Attendee__c
             WHERE Ticket_Token__c = :token
             WITH SYSTEM_MODE
             LIMIT 1
@@ -78,15 +90,17 @@ public without sharing class GatherlyTicket {
             i.state = 'INVALID';
             return i;
         }
-        Opportunity o = rows[0];
+        Attendee__c a = rows[0];
+        Opportunity o = a.Booking__r;
         i.state = o.StageName == 'Confirmed' ? 'VALID' : 'VOID';
         i.reference = o.Reference__c;
-        i.guestName = (o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c).trim();
+        i.guestName = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();
+        i.bookedBy = (o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c).trim();
         i.eventName = o.Event__r.Name;
         i.eventStart = o.Event__r.Start__c;
         i.venue = o.Event__r.Venue__r.Name + ', ' + o.Event__r.Venue__r.City__c;
         i.seats = o.Seats__c == null ? 1 : o.Seats__c.intValue();
-        i.seatLabels = o.Seat_Labels__c;
+        i.seatLabels = a.Seat_Label__c;
         i.isVip = o.Is_VIP__c == true;
         if (i.state == 'VALID') {
             i.qrRows = GatherlyQr.rows(GatherlyQr.encode(link(token)));

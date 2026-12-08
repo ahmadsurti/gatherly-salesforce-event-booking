@@ -98,6 +98,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static GatherlyService.Result book(Id eventId, GatherlyService.Guest guest, List<String> seats) {
         try {
+            GatherlyService.requireDetails(guest, seats == null ? null : seats.size());
             return GatherlyService.bookSeats(eventId, guest, seats);
         } catch (Exception ex) {
             throw toAura(ex);
@@ -107,6 +108,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static GatherlyService.Result requestVip(Id eventId, GatherlyService.Guest guest, Integer seats, String note) {
         try {
+            GatherlyService.requireDetails(guest, seats);
             return GatherlyService.requestVip(eventId, guest, seats, note);
         } catch (Exception ex) {
             throw toAura(ex);
@@ -116,6 +118,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static GatherlyService.Result joinInterested(Id eventId, GatherlyService.Guest guest, Integer seats) {
         try {
+            GatherlyService.requireDetails(guest, seats);
             return GatherlyService.joinInterested(eventId, guest, seats);
         } catch (Exception ex) {
             throw toAura(ex);
@@ -127,6 +130,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static void captureLead(Id eventId, GatherlyService.Guest guest) {
         try {
+            GatherlyService.requireDetails(guest, null);
             GatherlyCheckout.captureLead(eventId, guest);
         } catch (Exception ex) {
             throw toAura(ex);
@@ -136,6 +140,7 @@ public without sharing class GatherlySiteController {
     @AuraEnabled
     public static GatherlyCheckout.Checkout startCheckout(Id eventId, GatherlyService.Guest guest, Integer tickets) {
         try {
+            GatherlyService.requireDetails(guest, tickets);
             return GatherlyCheckout.startPayment(eventId, guest, tickets);
         } catch (Exception ex) {
             throw toAura(ex);

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomObject xmlns="http://soap.sforce.com/2006/04/metadata">
+<deploymentStatus>Deployed</deploymentStatus><description>One person on a booking. The booker is person 1. Every person has their own lead, then contact and account after payment, and their own QR ticket.</description><enableActivities>false</enableActivities><enableBulkApi>true</enableBulkApi><enableFeeds>false</enableFeeds><enableHistory>false</enableHistory><enableReports>true</enableReports><enableSearch>true</enableSearch><enableSharing>true</enableSharing><enableStreamingApi>true</enableStreamingApi>
+<label>Attendee</label><nameField><displayFormat>ATT-{00000}</displayFormat><label>Attendee No</label><type>AutoNumber</type></nameField><pluralLabel>Attendees</pluralLabel><searchLayouts/><sharingModel>ControlledByParent</sharingModel><visibility>Public</visibility>
+</CustomObject>
