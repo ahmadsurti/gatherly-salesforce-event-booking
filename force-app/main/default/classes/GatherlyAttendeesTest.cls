@@ -23,13 +23,13 @@ private class GatherlyAttendeesTest {
         return g;
     }
 
-    /** A booker (with phone) and two more people: one from a company with a job title, one with no email at all. */
+    /** A booker (with phone) and two more people: one from a company with a job title, one an individual. Everyone has an email. */
     static GatherlyService.Guest group() {
         GatherlyService.Guest booker = person('Bea', 'bea@example.com', 'EvoqTech');
         booker.phone = '+91 98765 43210';
         GatherlyService.Guest two = person('Cal', 'cal@example.com', 'EvoqTech');
         two.jobTitle = 'Engineer';
-        GatherlyService.Guest three = person('Dee', null, null);
+        GatherlyService.Guest three = person('Dee', 'dee@example.com', null);
         booker.others = new List<GatherlyService.Guest>{ two, three };
         return booker;
     }
@@ -72,13 +72,13 @@ private class GatherlyAttendeesTest {
         for (Attendee__c a : rows) {
             Assert.isTrue(a.Ticket_Ready__c);
         }
-        Assert.isNotNull(rows[1].Ticket_QR_Html__c, 'a person with an email gets their own code for their ticket email');
-        Assert.isNull(rows[2].Ticket_QR_Html__c, 'a person without an email is reached through the booker');
+        Assert.isNotNull(rows[1].Ticket_QR_Html__c, 'every other person gets their own code for their ticket email');
+        Assert.isNotNull(rows[2].Ticket_QR_Html__c);
         Assert.areEqual(0, [SELECT COUNT() FROM Lead WHERE IsConverted = FALSE], 'every lead became a contact');
         Opportunity o = [SELECT StageName, Attendee_Links_Html__c, (SELECT ContactId FROM OpportunityContactRoles) FROM Opportunity LIMIT 1];
         Assert.areEqual('Confirmed', o.StageName);
         Assert.areEqual(3, o.OpportunityContactRoles.size());
-        Assert.isTrue(o.Attendee_Links_Html__c.contains(GatherlyTicket.link(rows[2].Ticket_Token__c)), 'the booker\'s email has the link for the person with no email');
+        Assert.isTrue(o.Attendee_Links_Html__c.contains(GatherlyTicket.link(rows[2].Ticket_Token__c)), 'the booker\'s email lists everyone\'s ticket link');
     }
 
     @IsTest
@@ -111,19 +111,9 @@ private class GatherlyAttendeesTest {
         Assert.areEqual('CONFIRMED', done.status);
         Assert.isTrue(done.people[0].isBooker);
         Assert.isFalse(done.people[0].isBooker == done.people[1].isBooker);
-        Assert.isFalse(done.people[2].hasEmail);
+        Assert.isTrue(done.people[2].hasEmail);
         Assert.isNotNull(done.people[2].ticketToken);
         Assert.areEqual('A2', done.people[1].ticketNumber);
-    }
-
-    @IsTest
-    static void twoPeopleWithNoEmailAreTwoLeadsNotOne() {
-        GatherlyService.Guest booker = person('Bea', 'bea@example.com', null);
-        booker.phone = '+91 98765 43210';
-        booker.others = new List<GatherlyService.Guest>{ person('Eve', null, null), person('Fay', null, null) };
-        GatherlyCheckout.startPayment(event(), booker, 3);
-        Assert.areEqual(3, [SELECT COUNT() FROM Lead], 'a missing email must never match someone else\'s lead');
-        Assert.areEqual(3, [SELECT COUNT() FROM Attendee__c WHERE Lead__c != NULL]);
     }
 
     @IsTest
@@ -152,7 +142,7 @@ private class GatherlyAttendeesTest {
     }
 
     @IsTest
-    static void everyonesNameIsRequiredButTheirEmailIsNot() {
+    static void everyonesNameAndEmailAreRequired() {
         GatherlyService.Guest g = group();
         g.others[1].lastName = null;
         try {
@@ -168,6 +158,14 @@ private class GatherlyAttendeesTest {
             Assert.fail('a given email must be valid');
         } catch (GatherlyService.GatherlyException ex) {
             Assert.isTrue(ex.getMessage().contains('person 2'), ex.getMessage());
+        }
+        g = group();
+        g.others[1].email = null;
+        try {
+            GatherlyService.people(g, 3);
+            Assert.fail('everyone needs an email');
+        } catch (GatherlyService.GatherlyException ex) {
+            Assert.isTrue(ex.getMessage().contains('person 3'), ex.getMessage());
         }
         Assert.areEqual(3, GatherlyService.people(group(), 3).size());
     }

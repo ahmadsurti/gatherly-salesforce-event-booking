@@ -635,12 +635,12 @@ export default class GatherlySite extends LightningElement {
             const phone = p.phone.trim();
             if (!p.firstName.trim()) errors[k('firstName')] = 'Enter a first name.';
             if (!p.lastName.trim()) errors[k('lastName')] = 'Enter a last name.';
-            if (i === 0 ? !EMAIL.test(email) : email && !EMAIL.test(email)) {
-                errors[k('email')] = i === 0 ? 'Enter a valid email, like name@company.com.' : 'Enter a valid email, or leave it empty.';
-            } else if (email && seen.has(email)) {
+            if (!EMAIL.test(email)) {
+                errors[k('email')] = 'Enter a valid email, like name@company.com.';
+            } else if (seen.has(email)) {
                 errors[k('email')] = 'This email is already used for someone else on this booking.';
             }
-            if (email) seen.add(email);
+            seen.add(email);
             if (i === 0 && !phone) errors[k('phone')] = 'Enter a phone number so we can reach you.';
             else if (phone && !PHONE.test(phone)) errors[k('phone')] = 'Digits only, e.g. +91 98765 43210.';
             if (p.type === 'company' && !p.company.trim()) errors[k('company')] = 'Enter the company name.';

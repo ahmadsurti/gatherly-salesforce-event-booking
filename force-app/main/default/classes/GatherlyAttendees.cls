@@ -73,7 +73,7 @@ public without sharing class GatherlyAttendees {
         ];
     }
 
-    /** Everyone's ticket as a small table for the booker's email: people with no email of their own are reached through these links. */
+    /** Everyone's ticket as a small table for the booker's email: the booker can pass any ticket on from here. */
     private static String links(List<Attendee__c> rows) {
         String cell = 'padding:8px 6px;border-bottom:1px solid #d9ebdc;';
         String h = '<p style="margin:0 0 8px;font-weight:700;">Everyone on this booking</p><table width="100%" cellpadding="0" cellspacing="0" style="border-top:1px solid #d9ebdc;">';

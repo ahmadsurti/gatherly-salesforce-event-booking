@@ -284,8 +284,7 @@
                                             <template lwc:if={p.err.lastName}><small>{p.err.lastName}</small></template>
                                         </label>
                                         <label class="field">
-                                            <template lwc:if={p.isBooker}><span>Email</span></template>
-                                            <template lwc:else><span>Email <em>optional</em></span></template>
+                                            <span>Email</span>
                                             <input class={p.cls.email} name="email" data-index={p.index} type="email" value={p.email} oninput={handlePersonInput} autocomplete={p.ac.email} maxlength="80" />
                                             <template lwc:if={p.err.email}><small>{p.err.email}</small></template>
                                         </label>

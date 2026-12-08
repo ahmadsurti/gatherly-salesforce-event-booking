@@ -213,8 +213,8 @@ public without sharing class GatherlyService {
     }
 
     /**
-     * Everyone on a booking, booker first, each cleaned. The booker needs an email; the others only need a name, and an email or phone
-     * only if given (not every guest has one). Emails must differ, because an email is how a person's ticket and lead are found.
+     * Everyone on a booking, booker first, each cleaned. Every person needs a name and an email (the one way to reach them); a phone
+     * is optional for the others. Emails must differ, because an email is how a person's ticket and lead are found.
      */
     public static List<Guest> people(Guest booker, Integer tickets) {
         Guest first = clean(booker);
@@ -237,14 +237,14 @@ public without sharing class GatherlyService {
                 if (p.firstName == null || p.lastName == null) {
                     throw new GatherlyException('Please enter the first and last name of ' + who + '.');
                 }
-                if (p.email != null && !EMAIL.matcher(p.email).matches()) {
-                    throw new GatherlyException('Please enter a valid email for ' + who + ', or leave it empty.');
+                if (p.email == null || !EMAIL.matcher(p.email).matches()) {
+                    throw new GatherlyException('Please enter a valid email for ' + who + '.');
                 }
                 if (p.phone != null && !PHONE.matcher(p.phone).matches()) {
                     throw new GatherlyException('Please enter a valid phone number for ' + who + ', or leave it empty.');
                 }
-                if (p.email != null && !emails.add(p.email)) {
-                    throw new GatherlyException('The email ' + p.email + ' is used for two people. Each email can be used once; leave it empty for guests who have none.');
+                if (!emails.add(p.email)) {
+                    throw new GatherlyException('The email ' + p.email + ' is used for two people. Each person needs their own email.');
                 }
             }
             out.add(p);
