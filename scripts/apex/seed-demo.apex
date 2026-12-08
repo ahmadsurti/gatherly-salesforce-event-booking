@@ -14,7 +14,7 @@
 //   Annual Gathering of ... ......... a very long name and tagline
 //   Ideas in Motion (ended) ......... already over, booking must be closed
 //   Coming Soon: Jazz on the Water .. Draft, must not show on the site
-// Every event is paid. Pictures are generated (DiceBear shapes); real events use uploaded pictures.
+// Every event is paid. No pictures are set, so the site shows its own default card art; upload pictures under Files.
 Boolean dryRun = false;
 Savepoint sp = Database.setSavepoint();
 GatherlyEventTriggerHandler.requireImage = false;
@@ -118,10 +118,8 @@ List<List<Object>> plan = new List<List<Object>>{
         'Tomas Ferreira|Saxophonist' }
 };
 
-String[] colors = new String[]{ 'b6e3f4', 'c0aede', 'd1d4f9', 'ffd5dc', 'ffdfbf' };
 Datetime today = Datetime.newInstanceGmt(Date.today(), Time.newInstance(0, 0, 0, 0));
 List<Product2> events = new List<Product2>();
-Integer n = 0;
 for (List<Object> p : plan) {
     Integer day = (Integer) p[3];
     Datetime start = day == -1000 ? Datetime.now().addHours(5) : today.addDays(day).addMinutes((Integer) p[4] * 60 - 330); // IST hour -> GMT
@@ -132,9 +130,7 @@ for (List<Object> p : plan) {
         Start__c = start, End__c = start.addHours((Integer) p[5]),
         Ticket_Price__c = (Integer) p[6], VIP_Price__c = (Integer) p[7],
         Special_Requests__c = vipSeats > 0, Reserved_VIP_Seats__c = vipSeats,
-        Tagline__c = (String) p[10], Description = (String) p[11],
-        Image_URL__c = 'https://api.dicebear.com/9.x/shapes/svg?seed=' + EncodingUtil.urlEncode((String) p[0], 'UTF-8') + '&backgroundColor=' + colors[Math.mod(n, colors.size())]));
-    n++;
+        Tagline__c = (String) p[10], Description = (String) p[11]));
 }
 insert events;
 
