@@ -1,102 +1,254 @@
-# Gatherly: event booking on Salesforce Experience Cloud
+<p align="center">
+  <img src="branding/gatherly-banner.webp" alt="Gatherly, a Traction product" width="720">
+</p>
 
-Guests browse events on a public site (no login), choose how many tickets they want and pay; ticket numbers are handed out for them and each paid booking gets a QR ticket. A full event has a waitlist that offers freed seats automatically, and guests can find their own bookings again under My events, still without a login.
+# Gatherly
+
+![Salesforce](https://img.shields.io/badge/Salesforce-Developer%20Edition-00A1E0?logo=salesforce&logoColor=white)
+![Apex](https://img.shields.io/badge/Apex-API%2068.0-1798c1)
+![LWC](https://img.shields.io/badge/Lightning%20Web%20Components-LWR%20site-0f3b27)
+![Razorpay](https://img.shields.io/badge/Payments-Razorpay-0C2451)
+![Turnstile](https://img.shields.io/badge/Spam%20check-Cloudflare%20Turnstile-F38020)
+![License](https://img.shields.io/badge/License-Apache%202.0-blue)
+
+Gatherly is an event-booking platform built entirely on Salesforce. Events are `Product2` records, bookings are `Opportunity` records, and people stay `Lead` records until they pay. A public Experience Cloud (LWR) site written as one Lightning Web Component lets guests browse events, pick a ticket count, pay through Razorpay and get a QR ticket, with no login anywhere. Apex holds the booking rules, record-triggered flows send the emails, and organizers and approvers work inside two Lightning apps.
 
 **Public site:** https://orgfarm-f671cb47f6-dev-ed.develop.my.site.com/gatherly/
-**Org:** Developer Edition, alias `practice`, API 68.
-**New to the code?** Read [docs/START_HERE.md](docs/START_HERE.md) first. It gives the reading order.
+**New to the code?** Read [docs/START_HERE.md](docs/START_HERE.md) for the reading order.
 
-## Who does what
+## Features
 
-| Role | App | Can do |
-|---|---|---|
-| Guest (no login) | Gatherly site | Browse, book and pay for tickets, show the QR ticket, ask for a VIP seat, join the waitlist, follow their bookings under My events, send the contact form |
-| Event Organizer | **Gatherly** | Dashboard, Events (Products), Venues, Price Books, Bookings (Opportunities), Leads, Contacts, Accounts |
-| Event Approver | **Gatherly Approvals** | Approve or reject VIP requests. Nothing else |
+| Module | What it does |
+|--------|---------------|
+| **Public site** | One LWC (`gatherlySite`) on an Experience Cloud LWR site: event list with on-page filters, event page, booking, contact form, ticket page and My events. Guests never get record access; the site calls `GatherlySiteController` only. |
+| **Booking and seat holds** | The guest chooses 1 to 10 tickets; the first free seat numbers are assigned under a `FOR UPDATE` lock on the event. Seats are held as real `Booked_Seat__c` rows for 7 minutes (a setting), and a unique `Seat_Key__c` makes the database refuse a double booking. |
+| **Payments** | `GatherlyPaymentGateway` interface with two implementations: `GatherlyRazorpayGateway` and a test gateway, `GatherlyFakeGateway`. Razorpay is browser-only; a booking is confirmed only by Razorpay's signed webhook, and only when the paid amount in paise matches the price. |
+| **Lead to customer** | A guest is a Lead for that event until paid. Payment converts the Lead into a new Account and Contact and confirms the Opportunity. A failed or abandoned payment frees the seats and leaves a Lead. |
+| **QR tickets** | `GatherlyQr` is a small QR encoder (byte mode, error correction M, versions 1 to 6). The code is drawn as an HTML table for the email and as rows for the ticket page (`?ticket=<token>`), which shows valid, void or invalid. |
+| **Waitlist** | The Interested stage is the waitlist, first come first served. When seats come back, `GatherlyWaitlist.offer` emails a pay link to about twice as many people as there are free seats; the first to pay wins and the rest keep their place. |
+| **VIP requests** | Extra VIP seats sit at the back on top of capacity and open only when the regular seats are gone. An Approver decides each request; the approval email carries a pay link. Guarded by the custom permission *Gatherly: Approve Requests*, in the UI and in Apex. |
+| **My events (no login)** | A device remembers the secrets of its own bookings in browser storage. On a new device the guest types an email and receives a one-time link; the reply is identical whether or not the address has booked, so typing an email never reveals bookings. |
+| **Live event page** | The "How full is it?" vessel (`gatherlyVessel`) polls `GatherlySiteController.pulse` every 20 seconds while the tab is visible, and refreshes on tap. |
+| **Leads** | Contact form checked by Cloudflare Turnstile, Email-to-Lead through an Email Service (`GatherlyEmailLeadHandler`), lead queues, duplicate and matching rules that warn only, and a merge handler that keeps the loser's emails, phones and names. |
+| **Emails** | Six record-triggered flows call workflow email alerts: booking confirmed (with QR), VIP approved, waitlist offer, My events link, event invite, enquiry received. |
+| **Organizer workspace** | Organizer dashboard, approver inbox, seat maps on the event and venue record pages, custom record pages for Lead, Contact and Account. |
+| **Hold sweeper** | `GatherlyHoldSweeper` runs every 15 minutes (four scheduled jobs), releases lapsed holds and then offers the freed seats to the waitlist. |
 
-Permission sets: `Gatherly_Organizer`, `Gatherly_Approver`, `Gatherly_Admin`. Only users with the custom permission **Gatherly: Approve Requests** can decide VIP requests; the Apex checks it as well as the screen.
+## Prerequisites
 
-## Data model
+| Requirement | Why | Check |
+|-------------|-----|-------|
+| Salesforce CLI (`sf`) | Deploy, run Apex and tests, publish the site | `sf --version` |
+| A Salesforce org with Digital Experiences and Email Services available | The project was built and tested on a Developer Edition org (API 68.0) | `sf org list` |
+| Node.js (optional) | `scripts/check-filter-rules.mjs`, ESLint and Prettier. ESLint 9 needs 18.18 or newer | `node --version` |
+| A Razorpay account in test mode (optional) | Real payment window and webhook | |
+| A Cloudflare Turnstile site (optional) | Contact form spam check; without it the form refuses to send | |
+| A Gmail account for an Email Relay (optional) | Gmail rejects Gmail-From mail sent directly by Salesforce (DKIM), so outbound mail goes through a relay | |
 
-- **Event = `Product2`** (`Is_Event__c` on): type, status (Draft/Published), venue, times, VIP setup, ticket and VIP price (0 = free). Each event has a Standard Price Book entry (`GatherlyPricing`). Seat counts are kept by `GatherlyRollup`.
-- **Booking = `Opportunity`** (`GTH-00001`) on the event. **Stage** = Requested, Approved, Pending Payment, Confirmed, Rejected, Expired or Interested (the waitlist). It carries one Opportunity Product for its seats. Every booking has three secrets: `Manage_Token__c` (My events), `Pay_Token__c` (pay link) and, once confirmed, `Ticket_Token__c` (QR ticket).
-- `Venue__c` (rows x seats per row), `Booked_Seat__c` (one per taken seat, unique `Seat_Key__c`), `Gatherly_Type__c` (event types: catchphrase and line colour), `Event_Speaker__c`.
-- Config lives in custom metadata: `Gatherly_Settings__mdt` (gateway class, hold minutes, approval hours, site keys) and `Gatherly_Secret__mdt` (secret values; never in the repo).
+## Setup from scratch
 
-## Rules
+I developed against a single Developer Edition org. A first deploy into a brand-new org has not been repeated from zero, so expect to fix small org-level gaps (a missing feature switch, a verified sender) as the deploy tells you.
 
-1. **Seats available:** the guest enters details (they become a **Lead** for that event), chooses a ticket count (1 to 10) and pays; the first free ticket numbers are assigned under the event lock. Tickets are held for 7 minutes (Seat Hold Minutes setting) as real Booked Seat rows, so nobody else can take them.
-2. **Paid = confirmed:** payment converts the Lead into a **new Account and Contact** and confirms the booking, and a flow emails the guest. A failed or abandoned payment frees the seats and the guest stays a Lead. Every paid booking gets its own Account and Contact; duplicates only warn and are merged by hand.
-3. **Full event:** the guest joins the **waitlist** (stage Interested, a Lead, no seat). See Waitlist below.
-4. **VIP on:** the organizer sets **Extra VIP Seats**. They sit **extra, at the back**, on top of capacity, and open only when every regular seat is taken. The guest sends a request; the Approver decides each one. **Approved** emails a payment link (the Approval Hours setting, but always ending at least an hour before the event starts) and the first to pay gets the next free back seat. **Rejected** makes them a Lead.
-5. **No double booking:** the event row is locked (`FOR UPDATE`) while seats are checked, and the unique `Seat_Key__c` makes the database refuse a second copy of any seat.
-6. **Late payment:** a payment after the hold ended still confirms if the seats are free; otherwise the booking is flagged **Needs Refund** (refund it in Razorpay, then clear the box). Refunds are manual.
-7. Publishing needs a picture (Files on the event, 1200 x 1500 px portrait; an optional 1920 x 1080 banner). `GatherlyFileLinkHandler` makes a public link and stamps it on the record. Publishing also invites interested Leads of the same event type.
-8. No two events overlap at a venue. Once people have booked, the venue is frozen. A booking is 1 to 10 seats.
+### 1. Clone the repository
 
-## Waitlist
+```bash
+git clone https://github.com/ahmadsurti/gatherly-salesforce-event-booking.git
+cd gatherly-salesforce-event-booking
+```
 
-The waitlist is the Interested stage, first come first served (order of creation). `GatherlyWaitlist.offer` runs whenever seats come back (a payment fails, a hold or an approval lapses, the sweeper) and emails the next people a pay link:
+### 2. Log in to your org
 
-- **Waves:** about twice as many people as free seats (`WAVE`), minus people who already hold a live offer. The first to pay gets the seats; the others keep their place in line.
-- **Offer window:** 24 h if the event is more than 3 days away, 6 h inside 3 days, 1 h on the last day, never past the start (`GatherlyPayments.offerExpiry`). An offer that lapses expires and the next wave goes out. The expired link offers "Back on the waitlist".
-- **VIP seats** open only when the event is full and are offered only to waitlisters who wanted VIP (`Wants_VIP__c`, set when someone loses the VIP race).
-- A booking bigger than the free seats keeps its place and the next one that fits is offered.
-- An offer is an Opportunity in **Approved** with `Waitlist_Offer__c`; the flow `Gatherly_Opp_Waitlist_Offer` emails it.
+```bash
+sf org login web --alias practice
+```
 
-## QR ticket
+### 3. Install the dev tooling (optional)
 
-Every confirmed booking gets `Ticket_Token__c`, a ticket page (`?ticket=<token>`, status valid, void or invalid) and a QR code of that link. `GatherlyQr` is a small QR encoder (byte mode, error correction M, versions 1 to 6) that draws the code as an HTML table for the email (stored in `Ticket_QR_Html__c`) and as rows for the page. The ticket page is view-only.
+```bash
+npm install
+```
 
-## My events (no login)
+### 4. Deploy
 
-A booking is listed only by its own secret, never by an email address. The guest's device keeps the secrets of bookings made on it (browser storage, key `gatherly.mine`). On a new device the guest types their email and is sent a one-time link (`?mine=<token>`, valid 30 minutes, used once, at most one request per address every 10 minutes). The reply is the same whether or not the address has booked. Opening the link hands that device the secrets of every booking made with that address. See `GatherlyMine`; the flow is `Gatherly_Opp_My_Events_Link`. Each booking shows its status: confirmed (with ticket), a seat waiting, approved, payment in progress, waitlisted (place in line), waiting for approval or expired.
-
-## Live event page
-
-The "How full is it?" vessel updates itself: while an event page is open it asks `GatherlySiteController.pulse` every 20 seconds (not while the tab is hidden, and it stops after 15 minutes), and tapping the vessel checks at once. It shows paid seats, seats being paid for, seats offered to the waitlist, who is waiting and when a held seat may come back. Expired holds are released, and offered to the waitlist, whenever anyone looks.
-
-## Payments (Razorpay)
-
-Browser-only: Salesforce never calls Razorpay's API (it answers `Access Denied` to this org's US servers). Pay opens Razorpay's window in a full-screen frame (`GatherlyRazorpay` static resource) with the public Key Id and the server-computed amount. The window saying "paid" confirms nothing: the site waits for **Razorpay's signed webhook** (`GatherlyRazorpayWebhook`), which confirms only if the signature matches and the paid amount in paise and INR equals the booking price. A wrong amount sets **Needs Refund**.
-
-Setup: Key Id in Gatherly Setting > Default > Razorpay Key Id. Webhook secret: Gatherly Secret record `RazorpayWebhook`. In the Razorpay dashboard add the webhook `https://<site domain>/services/apexrest/gatherly/razorpay` (no `/gatherly` before `services`) for `payment.captured` and `payment.authorized` with the same secret. With a test key (`rzp_test_`) `payment.authorized` also confirms; with a live key only `payment.captured` does. The default gateway is `GatherlyFakeGateway` (a test screen; no money moves). The gateway is swappable (`GatherlyPaymentGateway`): set the class name in Gatherly Setting > Payment Gateway Class.
-
-## Leads from the contact form and from email
-
-- **Contact form:** the Contact page. Checked by **Cloudflare Turnstile**, which runs quietly when the site opens (a small box appears only if Cloudflare is unsure). With an event chosen it is that event's lead (one per person per event); otherwise a general lead owned by the **General Enquiries** queue. The sender gets a "we got your message" email.
-- **Turnstile keys:** the public site key is in Gatherly Setting > Captcha Site Key. The secret is the Gatherly Secret record named `Captcha` (Setup > Custom Metadata Types > Gatherly Secret > Manage Records). Without it the form refuses to send (fails closed). Turnstile runs in a hosted page (`GatherlyCaptcha` static resource) because the site sandbox blocks Cloudflare's script.
-- **Email-to-Lead:** mail sent to the address of Email Service `GatherlyEmailToLead` (Setup > Email Services) becomes a general lead. Auto-replies and bulk mail are ignored.
-
-## Duplicates and merging
-
-Matching rules `Gatherly_Lead_Match`, `Gatherly_Contact_Match`, `Gatherly_Account_Match` feed duplicate rules that only **warn** (Allow, Alert, Report); they never block a booking. Record pages show the **Potential Duplicates** card and Salesforce's merge screen. When two records merge, the loser's email, phone (Account: name, phone) are kept in **Other Emails / Phones / Names** on the winner (`GatherlyMergeHandler`). Pick the master carefully: a value chosen over the master's main value is not kept.
-
-## Emails
-
-Apex stamps a field and a record-triggered flow sends a workflow email alert from the org-wide address: booking confirmed (with the QR ticket), VIP approved, waitlist offer, My events link, event invite, enquiry received (templates in `email/Gatherly_Emails`). If an email fails, the flow skips it and the booking still saves. Gmail rejects Gmail-From mail sent by Salesforce (DKIM), so outbound mail goes through the **Gmail Email Relay** (Setup > Email Relays). Flow email alerts count against the org's daily workflow-email allowance (8,040 on this org; check `sf limits api display`, `DailyWorkflowEmails`). The 15-a-day `SingleEmail` limit applies only to emails sent from Apex, which this project never does.
-
-## Code map
-
-| Area | Files |
-|---|---|
-| Booking rules | `GatherlyService`, `GatherlyCheckout`, `GatherlyPricing`, `GatherlyRollup`, `GatherlyWaitlist` |
-| Tickets and My events | `GatherlyTicket`, `GatherlyQr`, `GatherlyMine` |
-| Payments | `GatherlyPaymentGateway`, `GatherlyFakeGateway`, `GatherlyRazorpayGateway`, `GatherlyRazorpayWebhook`, `GatherlyPayments` |
-| Leads | `GatherlyEnquiry`, `GatherlyCaptcha`, `GatherlyEmailLeadHandler`, `GatherlyMergeHandler` |
-| Screens' APIs | `GatherlySiteController`, `GatherlyApprovalController`, `GatherlyDashboardController`, `GatherlySeatMapController`, `GatherlyCardData`, `GatherlyEventView` |
-| Automatic rules | `triggers/`, `GatherlyEventTriggerHandler`, `GatherlyTypeHandler`, `GatherlyFileLinkHandler`, `GatherlyInviteJob`, `GatherlyHoldSweeper` (every 15 minutes) |
-| UI | `lwc/gatherlySite` (public site), `gatherlySeatMap`, `gatherlyEventSeatMap`, `gatherlyOrganizerDashboard`, `gatherlyApprovalInbox`, shared `gatherlyTheme`, `gatherlyFonts`, `gatherlyMark`, home filters `gatherlyFilters` + `gatherlyFilterRules`, event page `gatherlyVessel` (the filling vessel) and `gatherlyQuip` (did-you-know box) |
-| Site | `digitalExperiences/site/Gatherly1`, `networks/Gatherly`, `profiles/Gatherly Profile` |
-
-## Commands
-
-```powershell
+```bash
 sf project deploy start --source-dir force-app --target-org practice
-sf apex run test --test-level RunLocalTests --target-org practice --wait 20
+```
+
+### 5. Give yourself the permission sets
+
+```bash
+sf org assign permset --name Gatherly_Admin --target-org practice
+```
+
+`Gatherly_Organizer` and `Gatherly_Approver` exist for the two staff roles. `scripts/apex/create-users.apex` creates a demo Organizer and Approver; **change the email addresses and usernames in it first**, it ships with the author's.
+
+### 6. Configure the org (see the next two sections)
+
+Settings, secrets, the sender address, the Email Service and the Razorpay webhook live in the org, not in the repo.
+
+### 7. Load demo data and start the sweeper
+
+```bash
+sf apex run --file scripts/apex/seed-demo.apex --target-org practice
+sf apex run --file scripts/apex/schedule-hold-sweeper.apex --target-org practice
+```
+
+`seed-demo.apex` adds 10 published sample events and the venues they need. Run it once; set `dryRun = true` inside it to rehearse (everything rolls back).
+
+### 8. Publish the site
+
+```bash
 sf community publish --name Gatherly --target-org practice
 ```
 
-**Before deploying Apex**, abort the four `Gatherly hold sweeper` jobs (the abort one-liner is at the top of `scripts/apex/schedule-hold-sweeper.apex`), deploy, then run that script. Salesforce blocks deploys while a scheduled job of those classes is pending. Held seats are also released (and offered to the waitlist) whenever someone opens an event.
+### 9. Run the checks
 
-Scripts in `scripts/apex/`: `create-users.apex` (demo users), `schedule-hold-sweeper.apex` (the four sweeper jobs), `seed-demo.apex` (10 published sample events with their venues; `dryRun` rolls back).
+```bash
+sf apex run test --test-level RunLocalTests --target-org practice --wait 20
+node scripts/check-filter-rules.mjs
+npm run lint
+```
+
+## Configuration
+
+There is no `.env` file. Configuration is custom metadata in the org, so nothing secret is committed.
+
+**Gatherly Setting** (`Gatherly_Settings__mdt`, record `Default`; Setup > Custom Metadata Types):
+
+| Field | Shipped value | Description |
+|-------|---------------|-------------|
+| Payment Gateway Class | `GatherlyRazorpayGateway` | Class used for payments. Blank falls back to `GatherlyFakeGateway`; a name that does not exist raises an error |
+| Hold Minutes | `7` | How long seats stay held while a guest pays |
+| Approval Hours | `48` | Life of a VIP approval link; always capped to end at least 1 hour before the event |
+| Captcha Site Key | a Turnstile site key | Public Turnstile key. Replace with your own |
+| General Lead Queue | `Gatherly_General` | Queue that owns general enquiries |
+| Razorpay Key Id | a `rzp_test_` key id | Public Razorpay key id. Replace with your own |
+
+**Gatherly Secret** (`Gatherly_Secret__mdt`; create the records yourself, they are never in the repo):
+
+| Record name | Description |
+|-------------|-------------|
+| `RazorpayWebhook` | Webhook secret used to verify `X-Razorpay-Signature` |
+| `Captcha` | Turnstile secret key. Without it the contact form fails closed |
+
+**Other things set in the org:**
+
+| Item | Detail |
+|------|--------|
+| Sender address | The email alerts in `workflows/Opportunity.workflow-meta.xml` and `workflows/Lead.workflow-meta.xml` send from an Organization-Wide Email Address. Change it to an address you own and verify it. |
+| Email Relay | Setup > Email Relays, pointing at `smtp.gmail.com` (port 587), plus a domain filter. |
+| Razorpay webhook | Dashboard webhook URL `https://<site domain>/services/apexrest/gatherly/razorpay` (no `/gatherly` before `services`), events `payment.captured` and `payment.authorized`, same secret as `RazorpayWebhook`. With a live key only `payment.captured` confirms; with a `rzp_test_` key `payment.authorized` confirms too. |
+| Turnstile hostname | The site's domain must be allowed on your Turnstile site. Turnstile runs in a hosted page (`GatherlyCaptcha` static resource) because the LWR sandbox blocks Cloudflare's script. |
+| Email-to-Lead | Setup > Email Services > `GatherlyEmailToLead`: create an address for it. |
+| Try it without Razorpay | Set Payment Gateway Class to `GatherlyFakeGateway`. The site shows its own test payment screen and no money moves. |
+
+## How to use
+
+**As a guest (no login)**
+
+1. Open the site and filter the events if you like.
+2. Open an event and choose how many tickets (1 to 10). Enter your details and pay.
+3. The seats are held for 7 minutes. After Razorpay's webhook confirms the payment you get an email with the QR ticket, and the booking appears under **My events** on that device.
+4. If the event is full, join the **waitlist**. When a seat frees up you get a pay link; the first to pay gets it.
+5. If the event has VIP seats, request one. After approval you get a pay link.
+6. On a new device, open **My events**, type your email and use the one-time link you are emailed.
+
+**As an Event Organizer (app: Gatherly)**
+
+1. Create a Venue (rows x seats per row) and an Event Type, then an Event (Product) with times, venue, price and an optional VIP setup.
+2. Attach the event picture (1200 x 1500 px portrait; an optional 1920 x 1080 banner) and set the status to Published. Publishing needs a picture; it also invites interested Leads of the same event type.
+3. Watch bookings, leads and seat maps from the dashboard and record pages.
+
+**As an Event Approver (app: Gatherly Approvals)**
+
+1. Open the inbox and approve or reject each VIP request. Approve emails a pay link; reject keeps the person as a Lead.
+
+## Booking rules
+
+- A guest becomes a Lead for the event. Paid means a new Account and Contact; duplicates only warn and are merged by hand.
+- **Offer window** for waitlist offers: 24 h if the event is more than 3 days away, 6 h inside 3 days, 1 h on the last day, never past the start.
+- **VIP seats** are offered to waitlisters only when the event is full, and only to those who wanted VIP.
+- **Late payment:** a payment after the hold ended still confirms if the seats are free; otherwise the booking is flagged **Needs Refund**. Refunds are done by hand in Razorpay.
+- No two events overlap at a venue, and once people have booked, the venue is frozen.
+- Every booking carries three secrets: `Manage_Token__c` (My events), `Pay_Token__c` (pay link) and, once confirmed, `Ticket_Token__c` (QR ticket).
+
+## Project structure
+
+```text
+.
+├── force-app/main/default/
+│   ├── classes/              # Apex: booking rules, payments, waitlist, tickets, My events, leads, controllers, tests
+│   ├── triggers/             # Opportunity, Product, Venue, Type, file link, merges; each calls a handler class
+│   ├── lwc/                  # gatherlySite (public site), vessel, quip, filters, seat maps, dashboard, approval inbox, theme
+│   ├── flows/                # six record-triggered email flows
+│   ├── email/ workflows/     # templates and the workflow email alerts the flows call
+│   ├── objects/              # Venue, Booked Seat, Event Type, Event Speaker, settings and secrets (mdt), custom fields
+│   ├── digitalExperiences/   # the Experience Cloud (LWR) site
+│   ├── permissionsets/       # Gatherly_Admin, Gatherly_Organizer, Gatherly_Approver
+│   ├── staticresources/      # Razorpay window, Turnstile page, fonts, illustration, vessels, quips
+│   ├── emailservices/        # Email-to-Lead
+│   ├── duplicateRules/ matchingRules/ queues/ flexipages/ applications/ tabs/
+│   └── customMetadata/       # Gatherly_Settings.Default
+├── scripts/
+│   ├── apex/                 # seed-demo, create-users, schedule-hold-sweeper
+│   └── check-filter-rules.mjs
+├── branding/                 # logo, palette and fonts (README), illustrations, banner
+├── docs/START_HERE.md        # reading order for the code
+├── config/project-scratch-def.json
+├── sfdx-project.json
+├── LICENSE
+└── NOTICE
+```
+
+## Configuration reference
+
+| Setting | Default | Where |
+|---------|---------|-------|
+| Seats per booking | 1 to 10 | `GatherlyService.MAX_SEATS` |
+| Seat hold | 7 minutes | Gatherly Setting > Hold Minutes |
+| VIP approval link | 48 hours (capped to 1 hour before the event) | Gatherly Setting > Approval Hours |
+| Waitlist wave | 2 people per free seat | `GatherlyWaitlist.WAVE` |
+| Live page refresh | every 20 s, stops after 15 min | `gatherlySite.js` (`PULSE_MS`, `PULSE_MAX_MS`) |
+| My events link | valid 30 min, used once, one request per address per 10 min | `GatherlyMine` |
+| Sweeper | every 15 minutes | `GatherlyHoldSweeper` (four jobs) |
+
+## Deployment
+
+Gatherly deploys as metadata to a Salesforce org; there is no separate server. The public site is an Experience Cloud LWR site (`digitalExperiences/site/Gatherly1`, network `Gatherly`) and goes live with `sf community publish`. Razorpay's webhook calls an Apex REST endpoint (`/services/apexrest/gatherly/razorpay`) on the site's domain.
+
+**Before deploying Apex**, abort the four `Gatherly hold sweeper` jobs (the one-liner is at the top of `scripts/apex/schedule-hold-sweeper.apex`), deploy, then run that script again. Salesforce blocks a deploy while a scheduled job of a class in it is pending.
+
+The project is a working Developer Edition build. It has not been load-tested and I make no production-readiness claim.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---------|-----|
+| Deploy fails because a scheduled job exists | Abort the `Gatherly hold sweeper` jobs, deploy, schedule them again |
+| "Variable does not exist" for a new Apex class | Every class needs its `.cls-meta.xml` file |
+| "Online payment is not set up yet" | Razorpay Key Id is empty in Gatherly Setting (or switch to `GatherlyFakeGateway`) |
+| Guest paid but the booking stays Pending Payment | The Razorpay webhook is missing, has a different secret, or the URL has `/gatherly` before `services` |
+| Booking flagged Needs Refund | The paid amount was wrong or the seats were gone; refund in Razorpay, then clear the box |
+| Contact form says the spam check is not set up | Create the `Captcha` Gatherly Secret record |
+| Emails do not arrive | Check the sender address is verified, the Email Relay is active, and the guest is not an `@example.com` sample guest (the flows skip those) |
+| Cannot publish an event | Attach the event picture first |
+| Site changes do not show | Run `sf community publish --name Gatherly`, then wait about 30 seconds |
+| `Too many SOQL queries: 101` in a test | Wrap the action in `Test.startTest()` and `Test.stopTest()` and build bookings with `newBooking` and `saveBooking` |
+
+## What I learned from building this
+
+**The database has to be the referee for double booking.** Checking "is this seat free" in Apex is a race. Locking the event row with `FOR UPDATE` serialises concurrent bookings, and a unique `Seat_Key__c` on `Booked_Seat__c` means that even a bug in the Apex cannot create two copies of a seat. Holds are real rows with an expiry, so the same mechanism covers the 7-minute payment window.
+
+**Never believe the browser about money.** Salesforce never calls Razorpay (Razorpay refuses calls from this org's servers), so the payment window is only a UI. A booking is confirmed by a webhook whose HMAC signature is checked and whose paid amount must equal the booking price; a mismatch sets `Needs Refund` instead of confirming. The gateway sits behind one interface (`GatherlyPaymentGateway`), so seat holds, lead conversion and late payments are gateway independent.
+
+**Bearer secrets can replace a login.** Each booking has its own long random token, and My events only ever lists bookings behind the secrets a device presents. Looking up by email would leak who booked, so a new device gets a one-time emailed link and the reply is neutral whether or not the address exists.
+
+**Fairness needs a model, not a queue.** A plain first-in-first-out waitlist stalls when the first person never pays. Offering waves of about twice the free seats, shrinking the offer window as the event approaches, and returning losers to their place in line keeps seats moving without a mass email.
+
+**Platform limits shape the design.** Apex email is capped at 15 a day, while flow email alerts have a daily allowance of 8,040 here, so Apex only stamps a field and flows send the mail. Scheduled-job deploy locks forced the four-job sweeper to be scripted. The LWR sandbox blocks Cloudflare's script, so Turnstile runs in a hosted static page. Lightning Web Security and shadow DOM change how you test the UI.
+
+**Biggest takeaway:** the hard parts of a booking system are not screens. They are concurrency, trust and fairness. Putting each guarantee at the lowest layer that can enforce it (a unique key for seats, a signed webhook for payment, a secret token for access) made the rest of the code simple.
+
+## License
+
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
