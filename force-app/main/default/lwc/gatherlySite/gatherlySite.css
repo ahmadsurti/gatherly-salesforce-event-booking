@@ -889,19 +889,6 @@
     color: var(--ink-2);
 }
 
-.section-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 28px;
-}
-
-.section-head h2 {
-    font-size: 26px;
-}
-
 .more {
     margin-top: 64px;
 }
@@ -1101,13 +1088,6 @@ textarea.input {
 
 .hint strong {
     color: var(--ink);
-}
-
-.pick {
-    margin-top: 24px;
-    text-align: center;
-    font: 700 14px var(--sans);
-    color: var(--green);
 }
 
 .note {

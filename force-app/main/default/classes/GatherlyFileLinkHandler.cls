@@ -49,7 +49,7 @@ public without sharing class GatherlyFileLinkHandler {
         restamp(ids);
     }
 
-    public static void restamp(Set<Id> entityIds) {
+    private static void restamp(Set<Id> entityIds) {
         if (entityIds.isEmpty()) {
             return;
         }

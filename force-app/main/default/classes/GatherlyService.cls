@@ -251,7 +251,7 @@ public without sharing class GatherlyService {
     // ---------------------------------------------------------------- availability
 
     /** What the guest can do for a given number of seats: BOOK, REQUEST or INTEREST. */
-    public static String optionFor(Product2 e, Integer seats) {
+    private static String optionFor(Product2 e, Integer seats) {
         if (e.Public_Seats_Left__c >= seats) {
             return 'BOOK';
         }
