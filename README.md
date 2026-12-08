@@ -94,7 +94,7 @@ sf apex run --file scripts/apex/seed-demo.apex --target-org practice
 sf apex run --file scripts/apex/schedule-hold-sweeper.apex --target-org practice
 ```
 
-`seed-demo.apex` adds 10 published sample events and the venues they need. Run it once; set `dryRun = true` inside it to rehearse (everything rolls back).
+`seed-demo.apex` adds 20 sample events with speakers and the venues they need. They are chosen so each case can be tried by hand: a 2-seat and a 5-seat event for the waitlist, VIP events, an event starting in 5 hours, one with no speakers, one with six, a very long name, an ended event and a draft (the last two must not show on the site). Run it once; set `dryRun = true` inside it to rehearse (everything rolls back).
 
 ### 8. Publish the site
 
