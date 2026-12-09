@@ -50,6 +50,8 @@ public without sharing class GatherlyService {
         public List<String> seats = new List<String>();
         @AuraEnabled
         public String manageToken; // lets this device list the booking under My events
+        @AuraEnabled
+        public String ticketToken; // once Confirmed: opens the booker's ticket (GatherlyTicket.info)
         public Id registrationId;
     }
 
@@ -547,19 +549,56 @@ public without sharing class GatherlyService {
         insert as system rows; // unique Seat_Key__c: a duplicate seat throws DUPLICATE_VALUE and rolls everything back
     }
 
+    // ---------------------------------------------------------------- "you already have a booking" notice
+
+    // oldest to furthest along: when a person is in two stages, the later one is the one worth mentioning
+    private static final List<String> LIVE_STAGES = new List<String>{ 'Interested', 'Requested', 'Approved', 'Pending Payment', 'Confirmed' };
+    private static final Integer MAX_NOTICE_EMAILS = 20;
+
+    /**
+     * Which of these emails already hold a live booking, request or waitlist place for this event, as lowercase email -> stage. The booker
+     * and everyone added to a booking count. It only feeds a heads-up on the booking form: nobody is ever stopped from booking again.
+     * Rejected and expired bookings do not count. It says nothing about who or what else is on the booking.
+     */
+    public static Map<String, String> alreadyBooked(Id eventId, List<String> emails) {
+        Set<String> wanted = new Set<String>();
+        for (String e : emails == null ? new List<String>() : emails) {
+            if (!String.isBlank(e) && wanted.size() < MAX_NOTICE_EMAILS) {
+                wanted.add(e.trim().toLowerCase());
+            }
+        }
+        Map<String, String> found = new Map<String, String>();
+        if (eventId == null || wanted.isEmpty()) {
+            return found;
+        }
+        for (Opportunity o : [
+            SELECT Guest_Email__c, StageName FROM Opportunity
+            WHERE Event__c = :eventId AND Guest_Email__c IN :wanted AND StageName IN :LIVE_STAGES WITH SYSTEM_MODE
+        ]) {
+            noteStage(found, o.Guest_Email__c, o.StageName);
+        }
+        for (Attendee__c a : [
+            SELECT Email__c, Booking__r.StageName FROM Attendee__c
+            WHERE Booking__r.Event__c = :eventId AND Email__c IN :wanted AND Booking__r.StageName IN :LIVE_STAGES WITH SYSTEM_MODE
+        ]) {
+            noteStage(found, a.Email__c, a.Booking__r.StageName);
+        }
+        return found;
+    }
+
+    private static void noteStage(Map<String, String> found, String email, String stage) {
+        String key = email.toLowerCase();
+        if (!found.containsKey(key) || LIVE_STAGES.indexOf(stage) > LIVE_STAGES.indexOf(found.get(key))) {
+            found.put(key, stage);
+        }
+    }
+
     // ---------------------------------------------------------------- people (no duplicates)
 
     /**
      * Paying guest: every paid event gets its OWN Account and Contact (founder's rule: nothing is reused between events).
      * The lead for THIS event is converted into them, so the same person's leads for other events stay open. Duplicate rules
      * only warn; the event organizer merges duplicates by hand (Potential Duplicates panel).
-     */
-    public static Id findOrCreateContact(Guest g, Id ownerId, Id eventId) {
-        Lead lead = openLeadFor(g.email, eventId);
-        return contactFor(g, lead == null ? null : lead.Id, ownerId);
-    }
-
-    /**
      * One person's own new Account and Contact, made from their lead. A company attendee's Account is named after the company, an
      * individual's after themselves. Nothing is shared: five people from one company make five Accounts (the duplicate rules only warn).
      */
@@ -649,7 +688,7 @@ public without sharing class GatherlyService {
     /**
      * Every guest is a lead for the event the moment we have their details, paying or not. One lead per person per event:
      * this event's lead is reused (or a lead with no event is adopted), otherwise a new one is made. Duplicate rules only warn.
-     * The lead is converted into a contact only when they have paid (findOrCreateContact).
+     * The lead is converted into a contact only when they have paid (contactFor).
      */
     public static Id leadFor(Guest g, Product2 e) {
         Lead found = openLeadFor(g.email, e.Id);
@@ -693,9 +732,10 @@ public without sharing class GatherlyService {
     // ---------------------------------------------------------------- helpers
 
     public static Result resultOf(Id regId, List<String> seats) {
-        Opportunity r = [SELECT Reference__c, StageName, Manage_Token__c FROM Opportunity WHERE Id = :regId WITH SYSTEM_MODE];
+        Opportunity r = [SELECT Reference__c, StageName, Manage_Token__c, Ticket_Token__c FROM Opportunity WHERE Id = :regId WITH SYSTEM_MODE];
         Result res = new Result();
         res.manageToken = r.Manage_Token__c;
+        res.ticketToken = r.Ticket_Token__c;
         res.reference = r.Reference__c;
         res.status = r.StageName;
         res.seats = seats;

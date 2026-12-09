@@ -29,12 +29,6 @@ public without sharing class GatherlyCheckout {
         @AuraEnabled
         public Id eventId;
         @AuraEnabled
-        public String eventName;
-        @AuraEnabled
-        public Datetime eventStart;
-        @AuraEnabled
-        public String venue;
-        @AuraEnabled
         public Integer seats;
         @AuraEnabled
         public Decimal amount;
@@ -42,8 +36,6 @@ public without sharing class GatherlyCheckout {
         public Datetime payBy;
         @AuraEnabled
         public String guestName;
-        @AuraEnabled
-        public String reference;
         @AuraEnabled
         public Boolean isVip;
         @AuraEnabled
@@ -139,16 +131,12 @@ public without sharing class GatherlyCheckout {
         }
         Product2 e = GatherlyService.getEvent(o.Event__c);
         info.eventId = e.Id;
-        info.eventName = e.Name;
-        info.eventStart = e.Start__c;
-        info.venue = e.Venue__r.Name + ', ' + e.Venue__r.City__c;
         info.seats = o.Seats__c.intValue();
         info.amount = GatherlyPricing.seatPrice(e, o.Is_VIP__c) * o.Seats__c;
         info.isVip = o.Is_VIP__c == true;
         info.isOffer = o.Waitlist_Offer__c == true;
         info.payBy = o.Approval_Expires__c;
         info.guestName = o.Guest_First_Name__c;
-        info.reference = o.Reference__c;
         info.state = o.StageName == 'Confirmed' ? 'PAID' : (isLive(o) ? 'READY' : 'EXPIRED');
         return info;
     }

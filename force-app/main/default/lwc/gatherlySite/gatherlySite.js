@@ -19,6 +19,7 @@ import getEvent from '@salesforce/apex/GatherlySiteController.getEvent';
 import requestVip from '@salesforce/apex/GatherlySiteController.requestVip';
 import joinInterested from '@salesforce/apex/GatherlySiteController.joinInterested';
 import captureLead from '@salesforce/apex/GatherlySiteController.captureLead';
+import alreadyBooked from '@salesforce/apex/GatherlySiteController.alreadyBooked';
 import startCheckout from '@salesforce/apex/GatherlySiteController.startCheckout';
 import payInfo from '@salesforce/apex/GatherlySiteController.payInfo';
 import ticketInfo from '@salesforce/apex/GatherlySiteController.ticket';
@@ -38,6 +39,17 @@ import openMyEventsLink from '@salesforce/apex/GatherlySiteController.openMyEven
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
 const STEPS = ['Tickets', 'Details', 'Review'];
+// how the booking form words what an email already has for the event (see GatherlyService.alreadyBooked)
+const BOOKED_AS = {
+    Confirmed: 'already has a ticket for this event',
+    Approved: 'already has a booking for this event that is waiting for payment',
+    'Pending Payment': 'already has a booking for this event that is waiting for payment',
+    Requested: 'already has a VIP request for this event waiting for approval',
+    Interested: 'is already on the waitlist for this event'
+};
+
+const NAV_SLOP = 8; // px of scrolling in one direction before the header hides or returns
+const HEADER_PX = 69; // the sticky header's height and border (also in gatherlySite.css)
 const blankPerson = () => ({ firstName: '', lastName: '', email: '', phone: '', type: 'individual', company: '', jobTitle: '' });
 
 // My events: this device remembers a secret for each booking made on it. Nothing else is ever kept, and no email address can look bookings up.
@@ -63,9 +75,6 @@ const writeDevice = (list) => {
 const fmt = (opts) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...opts });
 const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
 const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' });
-const dayFmt = fmt({ day: '2-digit' });
-const monFmt = fmt({ month: 'short' });
-const wkFmt = fmt({ weekday: 'short' });
 const wkLongFmt = fmt({ weekday: 'long' });
 const shortDate = fmt({ day: 'numeric', month: 'short', year: 'numeric' });
 
@@ -100,7 +109,6 @@ const fillWords = (share, full) => {
 };
 
 const colorKey = (e) => (e.typeColor || 'Green').toLowerCase();
-const typeKey = (type) => (type || '').toLowerCase().replace(/[^a-z]/g, '');
 const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
 const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong. Please try again.';
 
@@ -122,7 +130,28 @@ export default class GatherlySite extends LightningElement {
     note = '';
     submitting = false;
     formError;
-    result;
+    _result;
+    doneTicket; // the booker's own ticket, shown on the done page once the booking is Confirmed
+
+    get result() {
+        return this._result;
+    }
+    set result(r) {
+        this._result = r;
+        this.doneTicket = undefined;
+        if (r?.status === 'Confirmed' && r.ticketToken) {
+            this.loadDoneTicket(r.ticketToken);
+        }
+    }
+
+    async loadDoneTicket(token) {
+        try {
+            const t = await ticketInfo({ token });
+            if (this._result?.ticketToken === token && t.state === 'VALID') this.doneTicket = t; // the guest may have left the page meanwhile
+        } catch (e) {
+            // the page then shows the success banner and the email note, without the card
+        }
+    }
     checkout; // an open payment: { session, result }
     link; // the VIP pay-link page: { token, info }
     flash; // 'gone' | 'refund' | 'again' | undefined: special end screens
@@ -132,6 +161,12 @@ export default class GatherlySite extends LightningElement {
     pulsing = false;
     mineRows = []; // My events: the bookings this device holds secrets for
     mineEmail = ''; // which address's bookings are showing
+    navHidden = false; // the header has slid out of view (scrolling down)
+    navAnchor = 0; // where the scroll last changed direction
+    barPast = false; // home page: the filter bar has scrolled up under the header
+    barSlotHeight = 0;
+    bookedBefore = []; // booking form: emails that already have something for this event
+    checking = false; // booking form: looking that up
     mineLoading = false;
     mineBadLink = false;
     mineAsk = '';
@@ -153,6 +188,7 @@ export default class GatherlySite extends LightningElement {
     captchaOpen = false; // true only while Cloudflare is not sure and needs a click
 
     connectedCallback() {
+        window.addEventListener('scroll', this.onPageScroll, { passive: true });
         loadFonts(this);
         const params = new URLSearchParams(window.location.search);
         const deepLink = params.get('event');
@@ -186,7 +222,59 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /** After every render: the home page may have just opened with the page already scrolled (back from an event), so check the bar. */
+    renderedCallback() {
+        this.updateBarDock();
+    }
+
+    onPageScroll = () => {
+        this.updateNav();
+        this.updateBarDock();
+    };
+
+    /** The header slides away while scrolling down and returns as soon as the visitor scrolls up (or is near the top). */
+    updateNav() {
+        const y = window.scrollY;
+        if (y < HEADER_PX) {
+            this.navHidden = false;
+            this.navAnchor = y;
+        } else if (y > this.navAnchor + NAV_SLOP) {
+            this.navHidden = true;
+            this.navAnchor = y;
+        } else if (y < this.navAnchor - NAV_SLOP) {
+            this.navHidden = false;
+            this.navAnchor = y;
+        }
+    }
+
+    get mastClass() {
+        return this.navHidden ? 'masthead masthead--hidden' : 'masthead';
+    }
+
+    /**
+     * Home page filter bar: at the top it is part of the hero. Once it has scrolled up under the header it is fixed to the bottom of the
+     * screen instead. Its slot in the hero keeps the bar's height, so nothing jumps, and scrolling back up puts it back in place.
+     */
+    updateBarDock = () => {
+        const slot = this.template.querySelector('.hero__bar');
+        const past = Boolean(slot) && slot.getBoundingClientRect().bottom < HEADER_PX;
+        if (past === this.barPast) return;
+        if (past) this.barSlotHeight = slot.offsetHeight; // measured while the bar is still in the slot
+        this.barPast = past;
+    };
+
+    get barDocked() {
+        return this.isList && this.barPast;
+    }
+    get barClass() {
+        return this.barDocked ? 'is-docked' : '';
+    }
+    get barSlotStyle() {
+        return this.barDocked ? `min-height: ${this.barSlotHeight}px` : '';
+    }
+
     disconnectedCallback() {
+        window.removeEventListener('scroll', this.onPageScroll);
         clearInterval(this.timer);
         clearInterval(this.pulseTimer);
         window.removeEventListener('message', this.onCaptchaMessage);
@@ -297,6 +385,10 @@ export default class GatherlySite extends LightningElement {
     get isList() {
         return this.view === 'list';
     }
+    /** The home page sits on the tinted ground the drawing is blended into; every other page stays white. */
+    get pageClass() {
+        return this.isList ? 'page page--home' : 'page';
+    }
     get isDetail() {
         return this.view === 'detail';
     }
@@ -369,27 +461,11 @@ export default class GatherlySite extends LightningElement {
     decorate(e, i = 0) {
         const start = new Date(e.startsAt);
         const fill = e.capacity ? Math.round((100 * e.seatsFilled) / e.capacity) : 0;
-        let status = 'On sale';
-        let statusClass = 'status';
-        if (e.isFull && e.specialRequests) {
-            status = 'VIP tickets open';
-            statusClass = 'status status--hot';
-        } else if (e.isFull) {
-            status = 'Sold out';
-            statusClass = 'status status--hot';
-        } else if (e.publicSeatsLeft <= 10) {
-            status = 'Selling fast';
-            statusClass = 'status status--hot';
-        }
+        const pics = this.pictures(e);
         return {
             ...e,
-            day: dayFmt.format(start),
-            mon: monFmt.format(start),
-            wk: wkFmt.format(start),
             dateLabel: longDate.format(start),
             timeLabel: `${timeFmt.format(start)} – ${timeFmt.format(new Date(e.endsAt))}`,
-            status,
-            statusClass,
             meterClass: `meter${e.isFull ? ' meter--full' : ''}`,
             meterStyle: `width:${Math.min(100, fill)}%`,
             vesselKind: (e.vessel || 'Vessel').toLowerCase(),
@@ -406,7 +482,6 @@ export default class GatherlySite extends LightningElement {
             liveText: this.pulseAt ? `Live. Checked ${timeFmt.format(new Date(this.pulseAt))}. Tap the picture to check again.` : '',
             busyClass: this.pulsing ? 'vessel-tap vessel-tap--busy' : 'vessel-tap',
             fillLabel: `${e.seatsBooked} of ${e.capacity} spots taken`,
-            tagClass: `tag tag--${typeKey(e.eventType)}`,
             lineClass: `type-line type-line--${colorKey(e)}`,
             mediaStyle: 'background:' + (GRADIENT[colorKey(e)] || GRADIENT.green),
             catchOne: catchWords(e)[0],
@@ -418,11 +493,11 @@ export default class GatherlySite extends LightningElement {
             allSpeakers: speakerRow(e.speakers || []),
             shownSpeakers: speakerRow((e.speakers || []).slice(0, 2)),
             moreSpeakers: Math.max(0, (e.speakers || []).length - 2),
-            posterUrl: this.pictures(e).poster,
-            bannerUrl: this.pictures(e).banner,
-            hasPicture: this.pictures(e).has,
-            posterStyle: this.pictures(e).poster ? `background-image:url("${this.pictures(e).poster}")` : '',
-            bannerStyle: this.pictures(e).banner ? `background-image:url("${this.pictures(e).banner}")` : '',
+            posterUrl: pics.poster,
+            bannerUrl: pics.banner,
+            hasPicture: pics.has,
+            posterStyle: pics.poster ? `background-image:url("${pics.poster}")` : '',
+            bannerStyle: pics.banner ? `background-image:url("${pics.banner}")` : '',
             hasAttendees: e.attendees > 0,
             attendeesLabel: people(e.attendees || 0),
             rowStyle: `animation-delay:${i * 70}ms`
@@ -432,9 +507,10 @@ export default class GatherlySite extends LightningElement {
     handleFilters(evt) {
         this.activeFilters = evt.detail;
     }
+    /** The filters' "See N events" button: bring the events sheet up under the pinned filters (its scroll-margin leaves room for them). */
     scrollToEvents() {
-        const list = this.template.querySelector('.programme');
-        if (list) list.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const sheet = this.template.querySelector('.sheet');
+        if (sheet) sheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     clearFilters() {
         this.template.querySelector('c-gatherly-filters').clear();
@@ -742,15 +818,36 @@ export default class GatherlySite extends LightningElement {
         return `${this.guest.firstName} ${this.guest.lastName}`.trim();
     }
 
-    next() {
+    async next() {
+        if (this.checking) return;
         this.formError = undefined;
         if (this.step === 2 && !this.validateDetails()) return;
         if (this.step === 2) {
             // lead first: from here on everyone on the booking is a lead for this event, whether or not they ever pay
             captureLead({ eventId: this.event.id, guest: this.payload() }).catch(() => {});
+            this.checking = true;
+            this.bookedBefore = await this.findExistingBookings();
+            this.checking = false;
         }
         this.step += 1;
         this.scrollTop();
+    }
+
+    /** Who on this form already has a booking, request or waitlist place for this event. Only a heads-up: any failure just means no notice. */
+    async findExistingBookings() {
+        const people = [this.guest, ...this.others];
+        try {
+            const found = await alreadyBooked({ eventId: this.event.id, emails: people.map((p) => p.email.trim()) });
+            return people
+                .filter((p) => found[p.email.trim().toLowerCase()])
+                .map((p, i) => ({ key: `b${i}`, text: `${p.email.trim()} ${BOOKED_AS[found[p.email.trim().toLowerCase()]]}.` }));
+        } catch (ignored) {
+            return [];
+        }
+    }
+
+    get hasBookedBefore() {
+        return this.bookedBefore.length > 0;
     }
 
     back() {
@@ -1056,33 +1153,6 @@ export default class GatherlySite extends LightningElement {
     }
     get ticketInvalid() {
         return this.ticket?.state === 'INVALID';
-    }
-    get ticketWhen() {
-        const d = this.ticket?.eventStart ? new Date(this.ticket.eventStart) : null;
-        return d ? `${longDate.format(d)} · ${timeFmt.format(d)}` : '';
-    }
-    get ticketBookedByOther() {
-        return Boolean(this.ticket?.bookedBy) && this.ticket.bookedBy !== this.ticket.guestName;
-    }
-    get ticketAdmit() {
-        return 'Admit 1';
-    }
-    /** The code is drawn here from its rows of 0 and 1: one small vector picture, sharp at any size, nothing to download. */
-    get ticketQr() {
-        const rows = this.ticket?.qrRows;
-        if (!rows) return '';
-        const edge = rows.length + 8; // 4 blank modules on every side
-        const cells = [];
-        rows.forEach((row, y) => {
-            for (let x = 0; x < row.length; x++) {
-                if (row[x] === '1') cells.push(`M${x + 4} ${y + 4}h1v1h-1z`);
-            }
-        });
-        const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${edge} ${edge}" shape-rendering="crispEdges"><rect width="${edge}" height="${edge}" fill="#fff"/><path d="${cells.join('')}"/></svg>`;
-        return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-    }
-    get hasTicketPicture() {
-        return Boolean(this.ticket?.qrRows);
     }
 
     // ------------------------------------------------------------ VIP pay link
@@ -1390,12 +1460,6 @@ export default class GatherlySite extends LightningElement {
     }
     get doneInterested() {
         return this.result?.status === 'Interested';
-    }
-    get doneSeats() {
-        return (this.result?.seats || []).join(', ');
-    }
-    get doneAdmit() {
-        return `Admit ${(this.result?.seats || []).length || 1}`;
     }
 
     scrollTop() {

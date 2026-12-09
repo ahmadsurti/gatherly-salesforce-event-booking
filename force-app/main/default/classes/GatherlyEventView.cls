@@ -53,8 +53,6 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Decimal ticketPrice;
     @AuraEnabled
-    public Decimal vipPrice;
-    @AuraEnabled
     public Integer maxSeats = GatherlyService.MAX_SEATS;
     // seat map (detail only)
     @AuraEnabled
@@ -97,7 +95,6 @@ public without sharing class GatherlyEventView {
         waitlistSeats = toInt(e.Interested_Seats__c);
         specialRequests = e.Special_Requests__c;
         ticketPrice = GatherlyPricing.ticketPrice(e);
-        vipPrice = GatherlyPricing.vipPrice(e);
         isFull = publicSeatsLeft <= 0;
     }
 

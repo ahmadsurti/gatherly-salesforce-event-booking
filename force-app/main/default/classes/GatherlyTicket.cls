@@ -23,7 +23,17 @@ public without sharing class GatherlyTicket {
         @AuraEnabled
         public Datetime eventStart;
         @AuraEnabled
-        public String venue;
+        public Datetime eventEnd;
+        @AuraEnabled
+        public String venueName;
+        @AuraEnabled
+        public String address; // "Street, City" for the door, or just the city when the venue has no street
+        @AuraEnabled
+        public String googleUrl; // add to Google Calendar
+        @AuraEnabled
+        public String icsUrl; // add to Apple / Outlook calendar (GatherlyCalendar serves the file)
+        @AuraEnabled
+        public String mapUrl; // directions: the organizer's Google Maps link, else a search for the venue
         @AuraEnabled
         public String bookedBy; // the booker, shown when the ticket is someone else's
         @AuraEnabled
@@ -71,6 +81,15 @@ public without sharing class GatherlyTicket {
 
     /** What the ticket page shows. Read only: opening a ticket never changes the booking. */
     public static Info info(String token) {
+        Info i = lookup(token);
+        if (i.state == 'VALID') {
+            i.qrRows = GatherlyQr.rows(GatherlyQr.encode(link(token)));
+        }
+        return i;
+    }
+
+    /** The same without the QR code (which costs CPU): enough for a calendar file. */
+    public static Info lookup(String token) {
         Info i = new Info();
         if (String.isBlank(token) || token.length() < 20) {
             i.state = 'INVALID';
@@ -80,7 +99,8 @@ public without sharing class GatherlyTicket {
             SELECT
                 First_Name__c, Last_Name__c, Seat_Label__c, Booking__r.Reference__c, Booking__r.StageName, Booking__r.Seats__c, Booking__r.Is_VIP__c,
                 Booking__r.Guest_First_Name__c, Booking__r.Guest_Last_Name__c, Booking__r.Event__r.Name, Booking__r.Event__r.Start__c,
-                Booking__r.Event__r.Venue__r.Name, Booking__r.Event__r.Venue__r.City__c
+                Booking__r.Event__r.End__c, Booking__r.Event__r.Map_Link__c, Booking__r.Event__r.Venue__r.Name, Booking__r.Event__r.Venue__r.City__c,
+                Booking__r.Event__r.Venue__r.Address__c
             FROM Attendee__c
             WHERE Ticket_Token__c = :token
             WITH SYSTEM_MODE
@@ -98,13 +118,16 @@ public without sharing class GatherlyTicket {
         i.bookedBy = (o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c).trim();
         i.eventName = o.Event__r.Name;
         i.eventStart = o.Event__r.Start__c;
-        i.venue = o.Event__r.Venue__r.Name + ', ' + o.Event__r.Venue__r.City__c;
+        i.eventEnd = o.Event__r.End__c;
+        Venue__c v = o.Event__r.Venue__r;
+        i.venueName = v.Name;
+        i.address = String.isBlank(v.Address__c) ? v.City__c : v.Address__c + ', ' + v.City__c;
         i.seats = o.Seats__c == null ? 1 : o.Seats__c.intValue();
         i.seatLabels = a.Seat_Label__c;
         i.isVip = o.Is_VIP__c == true;
-        if (i.state == 'VALID') {
-            i.qrRows = GatherlyQr.rows(GatherlyQr.encode(link(token)));
-        }
+        i.mapUrl = GatherlyCalendar.mapUrl(i, o.Event__r.Map_Link__c); // first: the calendar entry carries it
+        i.googleUrl = GatherlyCalendar.googleUrl(i, link(token));
+        i.icsUrl = GatherlyCalendar.icsUrl(token);
         return i;
     }
 }

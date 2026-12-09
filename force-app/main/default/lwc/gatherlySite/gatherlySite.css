@@ -10,7 +10,7 @@
     flex-direction: column;
     min-height: 100vh;
     background: var(--white);
-    overflow-x: hidden;
+    overflow-x: clip; /* not hidden: hidden would turn this box into a scroll container and stop the header and the hero from sticking */
 }
 
 .wrap {
@@ -21,6 +21,7 @@
 }
 
 .main {
+    --gutter: 24px; /* the page's side padding: the hero's bar, drawing and sheet reach out to the edges by this much */
     flex: 1;
     padding-top: 40px;
     padding-bottom: 96px;
@@ -34,6 +35,22 @@
     background: rgba(247, 249, 247, 0.92);
     backdrop-filter: blur(10px);
     border-bottom: 1px solid var(--line);
+    transition: transform 0.25s ease;
+}
+
+/* slides up out of view while the visitor scrolls down; back as soon as they scroll up. Tabbing into it brings it back too. */
+.masthead--hidden {
+    transform: translateY(-100%);
+}
+
+.masthead:focus-within {
+    transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .masthead {
+        transition: none;
+    }
 }
 
 .masthead__inner {
@@ -169,24 +186,32 @@
     color: var(--ink-2);
 }
 
-/* === HOME HERO: one centred line, the filter chips, the illustration. Empty space does the rest. === */
+/* === HOME HERO ===
+   Top to bottom: the headline, the filters with the "see the events" button, the animated drawing, then the events on a white sheet.
+   On scroll the headline and the filter row leave, the drawing is held in place, and the sheet slides up over it (the filters float
+   at the bottom of the screen, see .is-docked). Scrolling back up reverses all of it. The drawing works because it and the sheet
+   are siblings inside <main> and it uses position: sticky: a sticky box stays pinned while the boxes after it scroll past, and the
+   sheet is later in the page and drawn above it. */
+.page--home .main {
+    padding-bottom: 0; /* the sheet runs down to the footer */
+}
+
 .hero {
-    padding-top: clamp(0px, 2vw, 16px); /* .main already has 40px of padding above */
-    margin-bottom: 0; /* the figures stand right on the first event card */
+    padding: clamp(8px, 3vw, 28px) 0 clamp(18px, 3vw, 28px);
     text-align: center;
-    scroll-margin-top: 90px;
 }
 
-/* one line that scales with the screen (about 11 letters wide per em, so 6vw always fits) */
+/* the headline: big, centred, at most two lines. Its g is the cursive g (branding/g_cursive.svg), sized so its bowl matches the letters. */
 .hero__title {
-    font-size: clamp(20px, 6vw, 50px);
+    max-width: 14em;
+    margin: 0 auto;
+    font-size: clamp(34px, 7vw, 68px);
     font-weight: 400;
-    line-height: 1.1;
+    line-height: 1.08;
     letter-spacing: -0.01em;
-    white-space: nowrap;
+    text-wrap: balance;
 }
 
-/* the g of "gather" is the small cursive g (branding/g_cursive.svg), sized so its bowl matches the letters */
 .gword__g {
     width: 0.84em;
     height: 1em;
@@ -195,27 +220,81 @@
     color: var(--green);
 }
 
-.hero__filters {
-    display: block;
-    margin-top: 28px;
+/* the filter bar: pinned right under the header (69px = its height and border). It sits above the sheet, and the events pass behind
+   it blurred, like frosted glass (the same look as the header). The negative margin and padding make it as wide as the sheet below. */
+.hero__bar {
+    box-sizing: border-box;
+    padding: 4px 0 12px;
 }
 
-/* the figures stand on the top edge of the first event card. Their height follows the screen, so on most screens a slice
-   of that first card (about 80px) shows below them: that peek is what tells people to scroll. */
+/* the filter bar once the visitor has scrolled past it: the same element, fixed to the bottom of the screen and sliding up into view.
+   The slot above (.hero__bar) keeps its height. The bar has no background of its own, only its pills do. */
+.hero__bar .is-docked {
+    position: fixed;
+    right: 0;
+    bottom: 18px;
+    left: 0;
+    z-index: 30;
+    padding: 0 16px;
+    pointer-events: none; /* the strip itself never catches clicks; the pills do (see gatherlyFilters.css) */
+    animation: dock-in 0.35s ease both;
+}
+
+@keyframes dock-in {
+    from {
+        opacity: 0;
+        transform: translateY(36px);
+    }
+    to {
+        opacity: 1;
+        transform: none; /* none, not translateY(0): a transform would trap the phone menus (position: fixed) inside the bar */
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .hero__bar .is-docked {
+        animation: none;
+    }
+}
+
+/* the drawing's box is pinned (just below the header), so it holds still while the sheet covers it. A pinned box is its own layer, so
+   the blend below only sees this box: it needs the page colour as its own background to blend into. The drawing (branding/hero.gif,
+   cropped to the artwork) has a white background; `multiply` makes white vanish into what is behind it (white x ground = ground)
+   while the black lines stay black. Its height follows the screen so the whole drawing fits above the fold. */
+.hero__stage {
+    position: sticky;
+    top: 69px; /* just below the header */
+    z-index: 1;
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 8px var(--gutter) 32px;
+    background: var(--white);
+}
+
 .hero__art {
     display: block;
     width: 100%;
-    max-width: 640px;
-    height: auto; /* narrow screens: as tall as the width allows... */
-    max-height: clamp(200px, calc(100svh - 450px), 400px); /* ...tall screens: capped so an 80px peek of the first card stays visible (450 = everything above + 80) */
-    margin: 28px auto -2px; /* -2px: the feet overlap the card's border line */
+    max-width: 760px;
+    height: auto;
+    max-height: clamp(170px, calc(100svh - 470px), 400px);
+    margin: 0 auto;
     object-fit: contain;
-    object-position: bottom;
-    position: relative; /* paint above the card edge */
-    z-index: 1;
+    mix-blend-mode: multiply;
     pointer-events: none;
 }
 
+/* the events: a white sheet with rounded top corners that rises over the drawing. It is as wide as the page content and tall enough
+   to hide the held drawing even when a filter leaves a single event. scroll-margin-top leaves room for the header. */
+.sheet {
+    position: relative;
+    z-index: 2;
+    min-height: calc(100svh - 69px);
+    margin: 0 calc(-1 * var(--gutter));
+    padding: 40px var(--gutter) 96px;
+    border-radius: 32px 32px 0 0;
+    background: var(--white);
+    box-shadow: 0 -14px 40px rgba(15, 59, 39, 0.1);
+    scroll-margin-top: 90px;
+}
 
 /* === EVENT CARDS === */
 .programme {
@@ -1177,6 +1256,30 @@ textarea.input {
     color: var(--ink-2);
 }
 
+/* booking form: this email already has something for the event. A notice, not an error: nothing is blocked. */
+.heads-up {
+    margin: 0 0 24px;
+    padding: 16px 20px;
+    border-radius: var(--r);
+    background: var(--warn-wash);
+    font-size: 14px;
+    line-height: 1.6;
+    color: var(--ink-2);
+}
+
+.heads-up p {
+    margin: 0;
+}
+
+.heads-up p + p {
+    margin-top: 6px;
+}
+
+.heads-up__title {
+    font-weight: 700;
+    color: var(--orange-ink);
+}
+
 .facts--review div {
     grid-template-columns: 100px 1fr;
 }
@@ -1339,71 +1442,6 @@ textarea.input {
     color: var(--ink-2);
 }
 
-.ticket {
-    display: grid;
-    grid-template-columns: 1fr 200px;
-    border-radius: var(--r-lg);
-    background: var(--white);
-    border: 1px solid var(--line);
-    box-shadow: var(--shadow);
-    overflow: hidden;
-    animation: rise 0.6s ease both;
-}
-
-.ticket__main {
-    position: relative;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    padding: 30px;
-    border-top: 6px solid var(--lime);
-}
-
-.ticket__main h2 {
-    margin: 6px 0 4px;
-    font-size: 26px;
-}
-
-.ticket__main p {
-    font-size: 14px;
-    color: var(--ink-2);
-}
-
-.stamp {
-    align-self: flex-start;
-    margin-top: 10px;
-    padding: 6px 14px;
-    border-radius: 999px;
-    background: var(--green);
-    font: 700 12px var(--sans);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--lime);
-}
-
-.ticket__stub {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
-    gap: 14px;
-    margin: 0;
-    padding: 30px;
-    border-left: 2px dashed var(--line-2);
-    background: var(--white);
-}
-
-.ticket__stub dt {
-    font: 700 11px var(--sans);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-}
-
-.ticket__stub dd {
-    margin: 2px 0 0;
-    font: 700 16px var(--sans);
-}
-
 .done__mail {
     margin-top: 28px;
 }
@@ -1418,99 +1456,6 @@ textarea.input {
     padding: 80px 0;
     text-align: center;
     color: var(--muted);
-}
-
-.pass {
-    overflow: hidden;
-    border: 1px solid var(--line);
-    border-radius: var(--r-lg);
-    background: var(--white);
-    box-shadow: var(--shadow);
-    animation: rise 0.6s ease both;
-}
-
-.pass__top {
-    padding: 28px 28px 30px;
-    background: var(--green);
-    color: var(--white);
-}
-
-.pass__brand {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    font: 400 20px var(--display);
-    color: var(--lime);
-}
-
-.pass__vip {
-    padding: 3px 10px;
-    border-radius: 999px;
-    background: var(--orange);
-    font: 700 11px var(--sans);
-    letter-spacing: 0.08em;
-    color: var(--green);
-}
-
-.pass__event {
-    margin: 18px 0 10px;
-    font: 400 34px/1.1 var(--display);
-    letter-spacing: -0.01em;
-    color: var(--white);
-}
-
-.pass__line {
-    font-size: 15px;
-    color: var(--ice);
-}
-
-/* the tear line between the heading and the code */
-.pass__code {
-    position: relative;
-    padding: 30px 28px 24px;
-    border-top: 2px dashed var(--line-2);
-    text-align: center;
-}
-
-.pass__qr {
-    display: block;
-    width: 100%;
-    max-width: 300px;
-    margin: 0 auto 18px;
-}
-
-.pass__ref {
-    font: 700 26px var(--sans);
-    letter-spacing: 0.08em;
-    color: var(--ink);
-}
-
-.pass__facts {
-    display: grid;
-    gap: 14px;
-    margin: 0;
-    padding: 0 28px 22px;
-    text-align: center;
-}
-
-.pass__facts dt {
-    font: 700 11px var(--sans);
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--muted);
-}
-
-.pass__facts dd {
-    margin: 3px 0 0;
-    font: 700 17px var(--sans);
-}
-
-.pass__admit {
-    padding: 16px;
-    background: var(--lime);
-    text-align: center;
-    font: 400 28px var(--display);
-    color: var(--green);
 }
 
 /* === FOOTER (green) === */
@@ -1600,11 +1545,19 @@ textarea.input {
     }
 }
 
+/* phones: the event cards drop their picture and keep the text, which shortens the list a lot */
+@media (max-width: 425px) {
+    .card > .media {
+        display: none;
+    }
+}
+
 @media (max-width: 760px) {
     .wrap {
         padding: 0 16px;
     }
     .main {
+        --gutter: 16px;
         padding-top: 24px;
     }
     .programme--mini {
@@ -1647,13 +1600,6 @@ textarea.input {
     }
     .step + .step::before {
         width: 12px;
-    }
-    .ticket {
-        grid-template-columns: 1fr;
-    }
-    .ticket__stub {
-        border-left: 0;
-        border-top: 2px dashed var(--line-2);
     }
     .actions {
         flex-wrap: wrap;
@@ -1730,4 +1676,12 @@ textarea.input {
     border: 0;
     z-index: 1000;
     background: transparent;
+}
+
+/* printed or saved as PDF (a ticket): no site header or footer */
+@media print {
+    .masthead,
+    .footer {
+        display: none;
+    }
 }

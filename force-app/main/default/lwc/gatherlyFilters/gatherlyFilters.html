@@ -1,5 +1,5 @@
 <template>
-    <section class="bar" onclick={markInside} onkeydown={handleKey} aria-label="Filter events">
+    <section class={barClass} onclick={markInside} onkeydown={handleKey} aria-label="Filter events">
         <div class="row">
             <template for:each={chips} for:item="c">
                 <div key={c.id} class="chipwrap">
@@ -149,12 +149,17 @@
             <template lwc:if={hasFilters}>
                 <button class="clear" onclick={clearAll}>Clear all</button>
             </template>
+
+            <!-- the lime button: the way down to the events at the top, the way back up when floating (the count updates as filters change) -->
+            <p class="count" aria-live="polite">
+                <template lwc:if={docked}>
+                    <button class="count__link count__link--top" aria-label="Back to the top" onclick={scrollDown}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"></path></svg></button>
+                </template>
+                <template lwc:elseif={countText}>
+                    <button class="count__link" onclick={scrollDown}>{countText}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
+                </template>
+            </p>
         </div>
 
-        <p class="count" aria-live="polite">
-            <template lwc:if={countText}>
-                <button class="count__link" onclick={scrollDown}>{countText}<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"></path></svg></button>
-            </template>
-        </p>
     </section>
 </template>

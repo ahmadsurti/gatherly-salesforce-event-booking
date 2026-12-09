@@ -1,6 +1,6 @@
 <template>
-    <div class="page">
-        <header class="masthead">
+    <div class={pageClass}>
+        <header class={mastClass}>
             <div class="wrap masthead__inner">
                 <button class="brand" onclick={goHome} aria-label="Gatherly, all events">
                     <c-gatherly-mark class="brand__logo"></c-gatherly-mark>
@@ -23,14 +23,22 @@
 
             <!-- ============ LIST ============ -->
             <template lwc:if={isList}>
-                <section class="hero" data-section="events">
+                <section class="hero">
                     <h1 class="hero__title" aria-label="Sooo..... you wanna gatherrr">
                         <span aria-hidden="true">Sooo..... you wanna <span class="gword"><svg class="gword__g" viewBox="10.6 42.6 229 271.5" fill="none"><path fill-rule="evenodd" d="M 138.99,226.60 C 155.00,224.00 174.00,217.50 189.96,205.84 C 195.86,200.91 201.08,195.24 206.56,189.88 C 208.67,187.81 211.51,184.60 214.79,184.92 C 219.72,185.42 219.15,193.36 219.16,196.84 C 219.17,202.23 219.02,207.63 219.21,213.02 C 219.29,215.49 219.46,218.48 221.51,220.19 C 223.76,222.06 227.21,221.83 229.96,221.86 C 229.96,197.88 230.19,173.89 229.91,149.91 C 205.94,149.91 181.96,149.70 158.00,149.97 C 160.30,153.03 162.86,157.26 166.23,159.21 C 170.14,161.45 180.08,160.68 184.83,160.72 C 188.14,160.76 194.82,160.65 194.97,165.36 C 195.05,168.10 192.74,170.44 190.99,172.28 C 186.79,176.69 182.45,181.07 177.98,185.21 C 169.98,192.61 154.50,203.80 140.41,208.04 C 142.12,185.09 143.98,162.16 145.97,139.23 C 146.94,128.04 147.89,116.84 148.97,105.66 C 150.63,88.59 152.72,71.56 154.47,54.50 C 150.77,54.50 147.06,54.50 143.36,54.50 C 143.10,55.70 142.84,56.89 142.37,58.03 C 141.20,60.82 138.75,62.86 135.63,62.82 C 132.80,62.79 130.48,61.12 128.17,59.70 C 125.85,58.27 123.42,57.07 120.89,56.09 C 112.45,52.83 103.26,52.08 94.32,53.04 C 87.75,53.75 81.29,55.36 75.10,57.67 C 70.54,59.37 66.13,61.45 61.90,63.84 C 41.19,75.54 21.87,96.83 20.75,121.68 C 20.52,126.85 21.07,132.06 22.55,137.03 C 23.75,141.07 25.56,144.93 27.92,148.43 C 29.88,151.36 32.23,154.02 34.87,156.36 C 38.73,159.78 43.21,162.46 47.99,164.38 C 63.01,170.42 80.00,168.53 94.66,162.36 C 100.41,159.94 105.86,156.87 110.96,153.28 C 112.40,152.27 113.81,151.22 115.19,150.14 C 116.86,148.83 118.48,147.34 120.46,146.50 C 124.02,144.99 128.00,146.16 129.64,149.80 C 130.98,152.80 130.41,156.41 130.15,159.58 C 129.68,165.36 129.22,171.14 128.77,176.92 C 128.08,185.77 127.36,194.62 126.73,203.48 C 126.56,205.85 126.43,208.23 126.23,210.59 C 126.09,212.27 125.95,214.08 125.04,215.54 C 123.98,217.22 122.02,218.11 120.27,218.90 C 116.82,220.44 113.22,221.72 109.56,222.70 C 106.40,223.55 103.17,224.09 99.94,224.67 C 95.80,225.41 91.65,226.13 87.51,226.85 C 79.22,228.30 70.96,230.05 62.60,231.05 C 55.51,231.90 47.29,232.53 40.91,235.91 C 32.14,240.55 26.11,251.99 26.18,261.79 C 26.21,264.52 26.75,267.20 27.73,269.75 C 29.69,274.88 32.96,279.51 36.57,283.61 C 39.07,286.45 41.82,289.08 44.83,291.38 C 53.32,297.83 64.39,302.25 74.96,303.56 C 79.90,304.18 84.91,304.15 89.85,303.62 C 100.68,302.47 110.36,299.20 118.30,291.51 C 124.84,285.17 130.53,276.09 133.31,267.40 C 135.51,260.48 136.19,253.20 136.92,246.01 C 137.59,239.54 138.39,233.08 138.99,226.60 Z M 100.43,59.80 C 103.44,59.83 106.42,59.95 109.40,60.39 C 119.29,61.88 128.75,66.75 134.32,75.28 C 135.86,77.65 137.21,80.29 137.80,83.08 C 138.39,85.91 137.97,88.77 137.58,91.59 C 137.14,94.81 136.70,98.03 136.29,101.25 C 135.61,106.54 135.36,112.38 132.92,117.17 C 130.39,122.16 126.51,126.95 122.59,130.91 C 110.33,143.29 92.93,150.97 75.49,151.51 C 69.83,151.69 64.06,151.13 58.66,149.37 C 55.23,148.26 51.93,146.68 49.00,144.58 C 46.99,143.15 45.17,141.48 43.60,139.58 C 33.95,127.93 36.05,111.34 42.12,98.58 C 50.26,81.47 65.96,68.28 84.00,62.67 C 89.37,61.00 94.84,60.20 100.43,59.80 Z M 124.95,230.28 C 124.52,235.02 124.05,239.75 123.74,244.50 C 123.33,250.89 123.20,257.42 121.61,263.66 C 120.55,267.85 118.73,271.84 116.57,275.56 C 113.81,280.33 110.31,284.91 105.70,288.02 C 100.93,291.25 95.15,292.85 89.51,293.69 C 85.29,294.32 80.98,294.53 76.72,294.19 C 67.46,293.46 57.78,290.09 50.20,284.70 C 45.39,281.28 41.12,276.84 37.91,271.88 C 36.20,269.23 34.70,266.30 34.34,263.12 C 33.86,258.73 35.31,254.20 37.50,250.44 C 38.72,248.35 40.23,246.43 42.09,244.88 C 45.14,242.35 48.96,241.26 52.81,240.58 C 58.05,239.65 63.40,239.40 68.68,238.73 C 74.86,237.94 80.99,236.86 87.16,236.07 C 94.23,235.17 101.32,234.47 108.37,233.42 C 113.93,232.59 119.45,231.49 124.95,230.28 Z" fill="#0f3b27"/></svg>atherrr</span></span>
                     </h1>
-                    <c-gatherly-filters class="hero__filters" events={events} shown={shown} onchange={handleFilters} onmore={scrollToEvents}></c-gatherly-filters>
-                    <img class="hero__art" src={heroArt} alt="Five friends chatting over coffee and a laptop" />
                 </section>
+                <!-- the filters and the button that jumps to the events. Once scrolled past, the bar floats at the bottom of the screen
+                     instead (the slot keeps its height so the page does not jump) -->
+                <div class="hero__bar" style={barSlotStyle}>
+                    <c-gatherly-filters class={barClass} docked={barDocked} events={events} shown={shown} onchange={handleFilters} onmore={scrollToEvents} ontop={scrollTop}></c-gatherly-filters>
+                </div>
+                <!-- the drawing is held just under the header while the events sheet slides up over it -->
+                <div class="hero__stage">
+                    <img class="hero__art" src={heroArt} alt="Animated drawing of six people, each in their own window, reading, gaming and working on a laptop" />
+                </div>
 
+                <div class="sheet" data-section="events">
                 <template lwc:if={loading}>
                     <div class="programme" aria-busy="true">
                         <div class="ghost"></div>
@@ -107,6 +115,7 @@
                         </template>
                     </div>
                 </template>
+                </div>
             </template>
 
             <!-- ============ DETAIL ============ -->
@@ -312,6 +321,13 @@
                     </template>
 
                     <template lwc:if={isStep3}>
+                        <template lwc:if={hasBookedBefore}>
+                            <div class="heads-up" role="status">
+                                <p class="heads-up__title">Just so you know</p>
+                                <template for:each={bookedBefore} for:item="b"><p key={b.key}>{b.text}</p></template>
+                                <p>You can carry on if you meant to book again. You can find the earlier one under My events afterwards.</p>
+                            </div>
+                        </template>
                         <dl class="facts facts--review">
                             <div><dt>Event</dt><dd>{ev.name}</dd></div>
                             <div><dt>When</dt><dd>{ev.dateLabel} · {ev.timeLabel}</dd></div>
@@ -623,29 +639,7 @@
                         <p class="pass-note" aria-busy="true">Finding your ticket…</p>
                     </template>
                     <template lwc:if={ticketValid}>
-                        <article class="pass">
-                            <header class="pass__top">
-                                <p class="pass__brand">
-                                    Gatherly
-                                    <template lwc:if={ticket.isVip}><span class="pass__vip">VIP</span></template>
-                                </p>
-                                <h1 class="pass__event">{ticket.eventName}</h1>
-                                <p class="pass__line">{ticketWhen}</p>
-                                <p class="pass__line">{ticket.venue}</p>
-                            </header>
-                            <div class="pass__code">
-                                <template lwc:if={hasTicketPicture}>
-                                    <img class="pass__qr" src={ticketQr} alt="QR code for this ticket" />
-                                </template>
-                                <p class="pass__ref">{ticket.reference}</p>
-                            </div>
-                            <dl class="pass__facts">
-                                <div><dt>Guest</dt><dd>{ticket.guestName}</dd></div>
-                                <template lwc:if={ticketBookedByOther}><div><dt>Booked by</dt><dd>{ticket.bookedBy}</dd></div></template>
-                                <div><dt>Ticket number</dt><dd>{ticket.seatLabels}</dd></div>
-                            </dl>
-                            <p class="pass__admit">{ticketAdmit}</p>
-                        </article>
+                        <c-gatherly-pass info={ticket}></c-gatherly-pass>
                     </template>
                     <template lwc:if={ticketVoid}>
                         <p class="eyebrow">{ticket.reference}</p>
@@ -669,22 +663,7 @@
                 <section class="done">
                     <template lwc:if={doneConfirmed}>
                         <div class="success"><svg class="success__check" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20"></circle><path d="M11 20.5 L17.5 27 L29 14"></path></svg><div><p class="success__title">Registration successful!</p><p class="success__sub">See you at the event.</p></div></div>
-                        <div class="ticket-wrap">
-                            <article class="ticket">
-                                <div class="ticket__main">
-                                    <span class={ev.lineClass}></span>
-                                    <h2>{ev.name}</h2>
-                                    <p>{ev.dateLabel} · {ev.timeLabel}</p>
-                                    <p>{ev.venueName}, {ev.city}</p>
-                                    <span class="stamp">{doneAdmit}</span>
-                                </div>
-                                <dl class="ticket__stub">
-                                    <div><dt>Ref</dt><dd class="num">{result.reference}</dd></div>
-                                    <div><dt>Ticket numbers</dt><dd class="num">{doneSeats}</dd></div>
-                                    <div><dt>Guest</dt><dd>{guestName}</dd></div>
-                                </dl>
-                            </article>
-                        </div>
+                        <template lwc:if={doneTicket}><c-gatherly-pass info={doneTicket}></c-gatherly-pass></template>
                         <p class="muted done__mail">A confirmation is on its way to {mailTo}. You can find this booking again under <button class="link" onclick={openMine}>My events</button>.</p>
                     </template>
                     <template lwc:if={doneGone}>

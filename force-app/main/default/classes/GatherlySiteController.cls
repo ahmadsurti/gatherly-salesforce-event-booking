@@ -124,6 +124,16 @@ public without sharing class GatherlySiteController {
 
     // ---- lead first, then pay (see GatherlyCheckout)
 
+    /** The booking form's heads-up: which of these emails already have a booking, request or waitlist place for this event. */
+    @AuraEnabled
+    public static Map<String, String> alreadyBooked(Id eventId, List<String> emails) {
+        try {
+            return GatherlyService.alreadyBooked(eventId, emails);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
     @AuraEnabled
     public static void captureLead(Id eventId, GatherlyService.Guest guest) {
         try {

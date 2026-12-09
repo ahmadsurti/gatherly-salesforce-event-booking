@@ -47,6 +47,7 @@ const tf = (flag) => (flag ? 'true' : 'false'); // aria attributes want text, no
 export default class GatherlyFilters extends LightningElement {
     @api events = [];
     @api shown = 0;
+    @api docked = false; // the page floats the bar at the bottom of the screen once the visitor has scrolled past it
 
     filters = [];
     open = null; // { id, part: 'op' | 'val' } while a chip menu is open
@@ -278,8 +279,48 @@ export default class GatherlyFilters extends LightningElement {
         this.search = '';
         this.set([...this.filters, f]);
     }
-    /** The "10 events" line is a quiet link: tell the page to scroll down to the event list. */
+    renderedCallback() {
+        this.placeMenus();
+    }
+
+    /**
+     * Keep every open menu inside the screen, on any screen size. A menu starts below its chip (above it when the bar floats at the bottom)
+     * and left-aligned to it; here it is moved sideways if it would run off an edge, flipped to the roomier side if it does not fit, and
+     * given a scroll if even that side is too short. On phones the CSS makes menus a bottom sheet instead, which needs nothing.
+     */
+    placeMenus() {
+        const EDGE = 12;
+        this.template.querySelectorAll('.menu').forEach((m) => {
+            if (getComputedStyle(m).position === 'fixed') return;
+            m.style.left = '';
+            m.style.top = '';
+            m.style.bottom = '';
+            m.style.maxHeight = '';
+            const chip = m.parentElement.getBoundingClientRect();
+            const wide = m.getBoundingClientRect();
+            let dx = 0;
+            if (wide.right > window.innerWidth - EDGE) dx = window.innerWidth - EDGE - wide.right;
+            if (wide.left + dx < EDGE) dx = EDGE - wide.left;
+            m.style.left = `${dx}px`;
+            const roomBelow = window.innerHeight - chip.bottom - 8 - EDGE;
+            const roomAbove = chip.top - 8 - EDGE;
+            const height = m.offsetHeight;
+            const up = this.docked ? !(height > roomAbove && roomBelow > roomAbove) : height > roomBelow && roomAbove > roomBelow;
+            if (up) {
+                m.style.top = 'auto';
+                m.style.bottom = 'calc(100% + 8px)';
+            }
+            m.style.maxHeight = `${Math.max(120, up ? roomAbove : roomBelow)}px`;
+            m.style.overflowY = 'auto';
+        });
+    }
+
+    get barClass() {
+        return this.docked ? 'bar bar--docked' : 'bar';
+    }
+
+    /** The lime button: at the top it says how many events there are and scrolls down to them; floating at the bottom it takes you back up. */
     scrollDown() {
-        this.dispatchEvent(new CustomEvent('more'));
+        this.dispatchEvent(new CustomEvent(this.docked ? 'top' : 'more'));
     }
 }

@@ -1,0 +1,147 @@
+@import 'c/gatherlyTheme';
+
+/* A tall card made to be read from an arm's length. The dashed line is the tear line between the heading and the code. */
+.pass {
+    overflow: hidden;
+    max-width: 440px;
+    margin: 0 auto;
+    border: 1px solid var(--line);
+    border-radius: var(--r-lg);
+    background: var(--white);
+    box-shadow: var(--shadow);
+    animation: rise 0.6s ease both;
+}
+
+@keyframes rise {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+}
+
+.pass__top {
+    padding: 28px 28px 30px;
+    background: var(--green);
+    color: var(--white);
+}
+
+.pass__brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 400 20px var(--display);
+    color: var(--lime);
+}
+
+.pass__vip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--orange);
+    font: 700 11px var(--sans);
+    letter-spacing: 0.08em;
+    color: var(--green);
+}
+
+.pass__event {
+    margin: 18px 0 10px;
+    font: 400 34px/1.1 var(--display);
+    letter-spacing: -0.01em;
+    color: var(--white);
+}
+
+.pass__line {
+    font-size: 15px;
+    color: var(--ice);
+}
+
+.pass__code {
+    padding: 30px 28px 24px;
+    border-top: 2px dashed var(--line-2);
+    text-align: center;
+}
+
+.pass__qr {
+    display: block;
+    width: 100%;
+    max-width: 300px;
+    margin: 0 auto 18px;
+}
+
+.pass__ref {
+    font: 700 26px var(--sans);
+    letter-spacing: 0.08em;
+    color: var(--ink);
+}
+
+.pass__hint {
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.pass__facts {
+    display: grid;
+    gap: 14px;
+    margin: 0;
+    padding: 0 28px 22px;
+    text-align: center;
+}
+
+.pass__facts dt {
+    font: 700 11px var(--sans);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+.pass__facts dd {
+    margin: 3px 0 0;
+    font: 700 17px var(--sans);
+}
+
+.pass__address {
+    display: block;
+    margin-top: 2px;
+    font: 400 14px var(--sans);
+    color: var(--ink-2);
+}
+
+.pass__admit {
+    padding: 16px;
+    background: var(--lime);
+    text-align: center;
+    font: 400 28px var(--display);
+    color: var(--green);
+}
+
+.pass__actions {
+    display: grid;
+    gap: 10px;
+    padding: 22px 28px 8px;
+}
+
+.pass__actions .btn {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.pass__group {
+    padding: 12px 28px 24px;
+    text-align: center;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.pass__actions + .pass__group {
+    padding-top: 8px;
+}
+
+/* printed or saved as PDF: the card alone, no buttons */
+@media print {
+    .pass {
+        box-shadow: none;
+    }
+    .pass__actions {
+        display: none;
+    }
+}

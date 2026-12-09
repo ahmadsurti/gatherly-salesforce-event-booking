@@ -1,0 +1,32 @@
+<template>
+    <article class="pass">
+        <header class="pass__top">
+            <p class="pass__brand">
+                Gatherly
+                <template lwc:if={info.isVip}><span class="pass__vip">VIP</span></template>
+            </p>
+            <h2 class="pass__event">{info.eventName}</h2>
+            <p class="pass__line">{when}</p>
+        </header>
+        <div class="pass__code">
+            <template lwc:if={hasQr}>
+                <img class="pass__qr" src={qr} alt="QR code for this ticket" />
+            </template>
+            <p class="pass__ref">{info.reference}</p>
+            <p class="pass__hint">Show this code at the entrance</p>
+        </div>
+        <dl class="pass__facts">
+            <div><dt>Guest</dt><dd>{info.guestName}</dd></div>
+            <template lwc:if={bookedByOther}><div><dt>Booked by</dt><dd>{info.bookedBy}</dd></div></template>
+            <div><dt>Ticket number</dt><dd>{info.seatLabels}</dd></div>
+            <div><dt>Where</dt><dd>{info.venueName}<span class="pass__address">{info.address}</span></dd></div>
+        </dl>
+        <p class="pass__admit">Admit 1</p>
+        <div class="pass__actions">
+            <a class="btn btn-ghost" href={info.googleUrl} target="_blank" rel="noopener">Add to Google Calendar</a>
+            <a class="btn btn-ghost" href={info.icsUrl}>Add to Apple or Outlook calendar</a>
+            <a class="btn btn-ghost" href={info.mapUrl} target="_blank" rel="noopener">Get directions</a>
+        </div>
+        <template lwc:if={hasGroup}><p class="pass__group">{groupNote}</p></template>
+    </article>
+</template>

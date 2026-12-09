@@ -1,5 +1,7 @@
 @IsTest
 private class GatherlyTicketTest {
+    private static final String CRLF = '\r\n';
+
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Ticket Hall', City__c = 'Surat', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -70,7 +72,6 @@ private class GatherlyTicketTest {
         Assert.areEqual(r.reference, i.reference);
         Assert.areEqual('Tia Door', i.guestName);
         Assert.areEqual('Ticket Night', i.eventName);
-        Assert.areEqual('Ticket Hall, Surat', i.venue);
         Assert.areEqual(2, i.seats);
         Assert.areEqual('A1', i.seatLabels, 'the booker is person 1, so ticket A1');
         Assert.isFalse(i.isVip);
@@ -82,6 +83,85 @@ private class GatherlyTicketTest {
         Opportunity o = [SELECT Ticket_Token__c FROM Opportunity WHERE Id = :r.registrationId];
         update new Opportunity(Id = o.Id, StageName = 'Expired');
         Assert.areEqual('VOID', GatherlyTicket.info(o.Ticket_Token__c).state);
+    }
+
+    @IsTest
+    static void theTicketCarriesCalendarAndMapLinks() {
+        GatherlyService.Result r = GatherlyService.bookTickets(event(), guest(), 1);
+        String token = [SELECT Ticket_Token__c FROM Opportunity WHERE Id = :r.registrationId].Ticket_Token__c;
+        GatherlyTicket.Info i = GatherlyTicket.info(token);
+        Assert.areEqual('Surat', i.address, 'a venue with no street shows just its city');
+        Assert.isTrue(i.googleUrl.startsWith('https://calendar.google.com/calendar/render?action=TEMPLATE&text=Ticket+Night&dates='), i.googleUrl);
+        Assert.isTrue(i.icsUrl.endsWith('/services/apexrest/gatherly/calendar?token=' + token), i.icsUrl);
+        Assert.isTrue(i.mapUrl.startsWith('https://www.google.com/maps/search/?api=1&query=Ticket+Hall'), i.mapUrl);
+    }
+
+    @IsTest
+    static void theOrganizersMapLinkIsTheExactPlaceInEveryCalendarAndDirectionsLink() {
+        String pasted = 'https://maps.app.goo.gl/AbC123';
+        update new Product2(Id = event(), Map_Link__c = pasted);
+        GatherlyService.Result r = GatherlyService.bookTickets(event(), guest(), 1);
+        String token = [SELECT Ticket_Token__c FROM Opportunity WHERE Id = :r.registrationId].Ticket_Token__c;
+        GatherlyTicket.Info i = GatherlyTicket.info(token);
+        Assert.areEqual(pasted, i.mapUrl, 'Directions opens the very place');
+        Assert.isTrue(i.googleUrl.contains(EncodingUtil.urlEncode(pasted, 'UTF-8')), 'the Google Calendar entry carries the map link');
+        Assert.isTrue(i.googleUrl.contains(EncodingUtil.urlEncode(GatherlyTicket.link(token), 'UTF-8')), 'and the ticket link');
+        String ics = GatherlyCalendar.ics(i, GatherlyTicket.link(token)).replace(CRLF + ' ', ''); // unfold the long lines
+        Assert.isTrue(ics.contains('Directions: ' + pasted), 'the calendar file too');
+        Assert.isTrue(ics.contains('Your ticket: ' + GatherlyTicket.link(token)));
+    }
+
+    @IsTest
+    static void aMapLinkThatIsNotHttpsIsNeverUsed() {
+        GatherlyTicket.Info i = new GatherlyTicket.Info();
+        i.venueName = 'Hall';
+        i.address = 'Surat';
+        Assert.isTrue(GatherlyCalendar.mapUrl(i, 'javascript:alert(1)').startsWith('https://www.google.com/maps/search/'));
+        Assert.isTrue(GatherlyCalendar.mapUrl(i, '').startsWith('https://www.google.com/maps/search/'));
+        Assert.isTrue(GatherlyCalendar.mapUrl(i, null).startsWith('https://www.google.com/maps/search/'));
+    }
+
+    @IsTest
+    static void theCalendarFileIsOneEventWithRemindersAndEscapedText() {
+        GatherlyService.Result r = GatherlyService.bookTickets(event(), guest(), 1);
+        String token = [SELECT Ticket_Token__c FROM Opportunity WHERE Id = :r.registrationId].Ticket_Token__c;
+        String ics = GatherlyCalendar.ics(GatherlyTicket.lookup(token), GatherlyTicket.link(token));
+        Assert.isTrue(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+        Assert.areEqual(1, ics.countMatches('BEGIN:VEVENT'));
+        Assert.areEqual(2, ics.countMatches('BEGIN:VALARM'));
+        Assert.isTrue(ics.contains('SUMMARY:Ticket Night\r\n'));
+        Assert.isTrue(ics.contains('LOCATION:Ticket Hall\\, Surat'), 'a comma inside a field is escaped');
+        for (String line : ics.split('\r\n')) {
+            Assert.isTrue(line.length() <= 75, 'long lines are folded: ' + line);
+        }
+    }
+
+    @IsTest
+    static void theCalendarFileIsServedOnlyForAValidTicket() {
+        GatherlyService.Result r = GatherlyService.bookTickets(event(), guest(), 1);
+        String token = [SELECT Ticket_Token__c FROM Opportunity WHERE Id = :r.registrationId].Ticket_Token__c;
+        RestContext.request = new RestRequest();
+        RestContext.response = new RestResponse();
+        RestContext.request.params.put('token', token);
+        GatherlyCalendar.download();
+        Assert.isTrue(RestContext.response.responseBody.toString().contains('BEGIN:VEVENT'));
+        Assert.areEqual('text/calendar; charset=utf-8', RestContext.response.headers.get('Content-Type'));
+
+        RestContext.response = new RestResponse();
+        RestContext.request.params.put('type', 'google');
+        GatherlyCalendar.download();
+        Assert.areEqual(302, RestContext.response.statusCode);
+        Assert.isTrue(RestContext.response.headers.get('Location').startsWith('https://calendar.google.com/'));
+
+        RestContext.response = new RestResponse();
+        RestContext.request.params.put('type', 'map');
+        GatherlyCalendar.download();
+        Assert.isTrue(RestContext.response.headers.get('Location').startsWith('https://www.google.com/maps/'));
+
+        RestContext.response = new RestResponse();
+        RestContext.request.params.put('token', 'nope');
+        GatherlyCalendar.download();
+        Assert.areEqual(404, RestContext.response.statusCode);
     }
 
     @IsTest

@@ -31,7 +31,7 @@ The big rule: a person is only a Lead until they pay. Payment turns each person'
 2. `GatherlyCheckout.cls`: paid bookings. Hold seats for 7 minutes, confirm when paid, free the seats when payment fails, flag "Needs Refund".
 3. `GatherlyPricing.cls`: ticket and VIP prices, and the Price Book entry for each event.
 4. `GatherlyRollup.cls`: keeps the seat counts on the event up to date after any booking changes.
-   `GatherlyWaitlist.cls`: when seats come back, offers them to the waitlist in waves. `GatherlyTicket.cls` + `GatherlyQr.cls`: the QR ticket. `GatherlyMine.cls`: My events without a login.
+   `GatherlyWaitlist.cls`: when seats come back, offers them to the waitlist in waves. `GatherlyTicket.cls` + `GatherlyQr.cls`: the QR ticket. `GatherlyCalendar.cls`: add-to-calendar links and the `.ics` file. `GatherlyMine.cls`: My events without a login.
 5. `GatherlyEnquiry.cls`, `GatherlyCaptcha.cls`, `GatherlyEmailLeadHandler.cls`: leads that come from the website contact form and from email.
 6. `GatherlyPaymentGateway.cls` (the interface), `GatherlyFakeGateway.cls` (test payments), `GatherlyRazorpayGateway.cls`, `GatherlyRazorpayWebhook.cls` (real payments), `GatherlyPayments.cls` (shared types).
 

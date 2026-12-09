@@ -1,6 +1,6 @@
 @import 'c/gatherlyTheme';
 
-/* the bar has no box: the chips sit directly on the page */
+/* the bar has no box: the chips sit directly on the page (or float over it, see .bar--docked at the end) */
 .bar {
     position: relative;
     z-index: 5; /* menus must float above the event cards below */
@@ -8,7 +8,7 @@
 .row {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center; /* the chips are centred under the title */
+    justify-content: center; /* chips and the button sit in one centred row under the headline */
     align-items: center;
     gap: 8px;
 }
@@ -288,21 +288,23 @@ button:focus-visible,
     color: var(--lime);
 }
 
-/* the count line is also a link that scrolls down to the events; its chevron bobs gently */
+/* the main button of the bar: shows how many events there are and scrolls down to them. Same lime as the site's primary buttons; its chevron bobs gently */
 .count__link {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 4px 8px;
-    background: none;
-    border: 0;
+    gap: 6px;
+    padding: 8px 18px;
+    background: var(--btn-bg);
+    border: 1px solid transparent;
     border-radius: 999px;
-    font-size: inherit;
-    color: inherit;
+    font-size: 0.86rem;
+    font-weight: 700;
+    color: var(--btn-fg);
     cursor: pointer;
+    transition: filter 0.15s ease;
 }
 .count__link:hover {
-    color: var(--green);
+    filter: brightness(0.96);
 }
 .count__link svg {
     animation: bob 2s ease-in-out infinite;
@@ -318,11 +320,7 @@ button:focus-visible,
     }
 }
 .count {
-    min-height: 1.4em;
-    text-align: center;
-    margin-top: 10px;
-    font-size: 0.8rem;
-    color: var(--muted);
+    margin: 0;
 }
 
 @media (max-width: 560px) {
@@ -335,5 +333,70 @@ button:focus-visible,
         width: auto;
         max-height: 70vh;
         overflow-y: auto;
+    }
+}
+
+/* === FLOATING (docked) ===
+   Once the visitor scrolls past the bar, the page fixes it to the bottom of the screen (gatherlySite.css places the element). The bar
+   itself has no background and does not catch clicks, so the events under the gaps stay clickable. Every pill carries its own solid
+   background and shadow, so it reads on any picture or colour behind it. Menus open upward (placeMenus in the JS decides). */
+.bar--docked {
+    pointer-events: none;
+}
+.bar--docked .chipwrap,
+.bar--docked .clear,
+.bar--docked .count {
+    pointer-events: auto;
+}
+.bar--docked .chip,
+.bar--docked .add,
+.bar--docked .clear,
+.bar--docked .count__link {
+    box-shadow: 0 6px 18px rgba(15, 59, 39, 0.22);
+}
+.bar--docked .chip {
+    background: var(--card);
+}
+.bar--docked .add {
+    background: var(--card);
+    border: 1px solid var(--line-2);
+}
+.bar--docked .add:hover,
+.bar--docked .add[aria-expanded='true'] {
+    border-color: var(--green);
+    background: var(--lime);
+}
+.bar--docked .clear {
+    padding: 7px 14px;
+    background: var(--card);
+    border: 1px solid var(--line-2);
+    border-radius: 999px;
+    text-decoration: none;
+    color: var(--ink-2);
+}
+.count__link--top {
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    padding: 0;
+}
+.count__link--top svg {
+    animation: none;
+    width: 16px;
+    height: 16px;
+}
+@media (max-width: 560px) {
+    /* a phone: one row that scrolls sideways, so many pills never cover the page */
+    .bar--docked .row {
+        flex-wrap: nowrap;
+        justify-content: safe center;
+        padding: 8px 4px 14px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+    .bar--docked .chipwrap,
+    .bar--docked .clear,
+    .bar--docked .count {
+        flex: none;
     }
 }
