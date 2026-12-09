@@ -54,7 +54,7 @@ for (Venue__c v : newVenues) {
 }
 
 // ---- events: name, type, venue, days from today (-1000 = starts in 5 hours), hour (IST, 24h), hours long, ticket price,
-//      VIP price, VIP seats, status, tagline, description, speakers ("Name|Designation;Name|Designation")
+//      VIP price, VIP approvals (1 = on, no seat limit), status, tagline, description, speakers ("Name|Designation;Name|Designation")
 List<List<Object>> plan = new List<List<Object>>{
     new List<Object>{ 'Tonight: Acoustic Jam', 'Community', 'Backwater Barn', -1000, 0, 3, 100, 0, 0, 'Published', 'Bring a song, or just your ears',
         'An easy evening of live acoustic music. Two regulars open, then the floor is yours. Filter coffee at the break.',
@@ -71,8 +71,8 @@ List<List<Object>> plan = new List<List<Object>>{
     new List<Object>{ 'Reading Nook Book Club', 'Meetup', 'Reading Nook', 6, 11, 2, 250, 0, 0, 'Published', 'Five chairs, one book, no spoilers',
         'A tiny book club in a tiny room. This month: The Salt Road, with the author in the fifth chair.',
         'Farah Siddiqui|Author, The Salt Road' },
-    new List<Object>{ 'Supper Club: Coastal Kitchen', 'Dinner', 'Chef\'s Table', 9, 19, 3, 2200, 4000, 4, 'Published', 'Seven courses, one long table',
-        'A seven-course coastal menu cooked in front of you by a guest chef. Four front-of-table seats can be requested as VIP.',
+    new List<Object>{ 'Supper Club: Coastal Kitchen', 'Dinner', 'Chef\'s Table', 9, 19, 3, 2200, 4000, 1, 'Published', 'Seven courses, one long table',
+        'A seven-course coastal menu cooked in front of you by a guest chef. Once it is full, extra guests can ask to join (VIP approval).',
         'Rohan Pillai|Guest chef;Sana Kapoor|Sommelier' },
     new List<Object>{ 'The AI Product Panel', 'Panel Discussion', 'Skyline Hall', 11, 18, 2, 300, 0, 0, 'Published', 'What shipped, what broke, what we would redo',
         'Four people who ship AI features for a living talk about what worked, what quietly died and what they would never do again.',
@@ -88,17 +88,17 @@ List<List<Object>> plan = new List<List<Object>>{
     new List<Object>{ 'Launch Party: Kettle One', 'Product Launch', 'Harbor Ballroom', 22, 19, 3, 750, 0, 0, 'Published', 'The first kettle that remembers your tea',
         'Meet Kettle One, the smart kettle that learns how you take your tea. Live demo, tasting bar and early-bird pricing for guests.',
         'Aditi Rao|Co-founder, Kettle;Manoj Pillai|Industrial designer' },
-    new List<Object>{ 'New Year\'s Eve Gala by the Sea', 'Gala', 'Garden Terrace', 23, 21, 5, 6000, 12000, 4, 'Published', 'Dress up, count down, dance',
-        'Dinner, a live band and fireworks over the water to see the year out. Four terrace-edge seats can be requested as VIP.',
+    new List<Object>{ 'New Year\'s Eve Gala by the Sea', 'Gala', 'Garden Terrace', 23, 21, 5, 6000, 12000, 1, 'Published', 'Dress up, count down, dance',
+        'Dinner, a live band and fireworks over the water to see the year out. Once it is full, extra guests can ask to join (VIP approval).',
         'Zara Khan|Headline DJ' },
     new List<Object>{ 'Resume Clinic and Career Fair', 'Career Fair', 'Commons Hall', 27, 10, 6, 99, 0, 0, 'Published', 'Twenty hiring teams, one room',
         'Get your resume reviewed in ten minutes by someone who hires, then meet twenty teams that are looking.',
         'Nikhil Joshi|Talent lead, Zesty;Shreya Menon|Recruiter, Nimbus;Arvind Kulkarni|Hiring manager' },
-    new List<Object>{ 'Indie Founders Summit', 'Conference', 'Innovation Dome', 30, 9, 9, 3500, 8000, 8, 'Published', 'Build small, last long',
-        'A full day for bootstrapped and indie founders: keynotes, honest revenue talks and a closing fireside. Eight front-row seats can be requested as VIP.',
+    new List<Object>{ 'Indie Founders Summit', 'Conference', 'Innovation Dome', 30, 9, 9, 3500, 8000, 1, 'Published', 'Build small, last long',
+        'A full day for bootstrapped and indie founders: keynotes, honest revenue talks and a closing fireside. Once it is full, extra guests can ask to join (VIP approval).',
         'Rahul Mehra|Founder, Bootstrapped;Divya Nair|Indie hacker;Samar Qureshi|Author, Small Bets;Pallavi Rao|Investor;Rohit Sinha|Founder, Plainbook' },
-    new List<Object>{ 'Masterclass: Pricing Your Product', 'Masterclass', 'The Loft', 34, 18, 3, 1800, 3000, 5, 'Published', 'Stop guessing your price',
-        'Three hours on how to price a product: anchors, tiers, discounts that do not hurt and the one number to track. Five seats up front can be requested as VIP.',
+    new List<Object>{ 'Masterclass: Pricing Your Product', 'Masterclass', 'The Loft', 34, 18, 3, 1800, 3000, 1, 'Published', 'Stop guessing your price',
+        'Three hours on how to price a product: anchors, tiers, discounts that do not hurt and the one number to track. Once it is full, extra guests can ask to join (VIP approval).',
         'Aarav Mehta|Pricing strategist' },
     new List<Object>{ 'Networking Mixer: Operators Only', 'Networking Mixer', 'The Studio Room', 38, 18, 2, 400, 0, 0, 'Published', 'Twelve operators, no sales pitches',
         'A small mixer for people who run things: ops leads, chiefs of staff, founders who still do their own books.',
@@ -123,13 +123,12 @@ List<Product2> events = new List<Product2>();
 for (List<Object> p : plan) {
     Integer day = (Integer) p[3];
     Datetime start = day == -1000 ? Datetime.now().addHours(5) : today.addDays(day).addMinutes((Integer) p[4] * 60 - 330); // IST hour -> GMT
-    Integer vipSeats = (Integer) p[8];
-    events.add(new Product2(
+        events.add(new Product2(
         Name = (String) p[0], Is_Event__c = true, IsActive = true, Status__c = (String) p[9],
         Type__c = types.get((String) p[1]).Id, Venue__c = venues.get((String) p[2]).Id,
         Start__c = start, End__c = start.addHours((Integer) p[5]),
         Ticket_Price__c = (Integer) p[6], VIP_Price__c = (Integer) p[7],
-        Special_Requests__c = vipSeats > 0, Reserved_VIP_Seats__c = vipSeats,
+        Special_Requests__c = (Integer) p[8] > 0,
         Tagline__c = (String) p[10], Description = (String) p[11]));
 }
 insert events;

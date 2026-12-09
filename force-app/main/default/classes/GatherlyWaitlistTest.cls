@@ -4,7 +4,7 @@ private class GatherlyWaitlistTest {
         GatherlyPayments.gatewayOverride = 'GatherlyFakeGateway';
     }
 
-    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 each. AI Night: 4 extra VIP seats, 900 each.
+    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 each. AI Night: VIP approvals with no limit, 900 each.
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Wait Hall', City__c = 'Surat', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -16,7 +16,7 @@ private class GatherlyWaitlistTest {
             ),
             new Product2(
                 Is_Event__c = true, Name = 'Wait AI Night', Type_Name__c = 'AI', Status__c = 'Published', Venue__c = v.Id, Ticket_Price__c = 500, VIP_Price__c = 900,
-                Special_Requests__c = true, Reserved_VIP_Seats__c = 4, Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3)
+                Special_Requests__c = true, Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3)
             )
         };
     }
@@ -146,10 +146,10 @@ private class GatherlyWaitlistTest {
     }
 
     @IsTest
-    static void vipSeatsGoOnlyToWaitlistersWhoWantedVip() {
+    static void aFullEventOffersNothingFromTheWaitlistEvenWithVipOn() {
         Id night = ev('Wait AI Night');
-        GatherlyService.bookTickets(night, guest('Filler'), 10); // the 10 ordinary tickets are gone, 4 VIP remain
-        List<Id> ids = joinWaitlist(night, new List<Integer>{ 1, 1, 1 }); // inserted directly: the site would offer these guests a VIP request instead
+        GatherlyService.bookTickets(night, guest('Filler'), 10); // the 10 ordinary tickets are gone: extra seats are the Approver's to give
+        List<Id> ids = joinWaitlist(night, new List<Integer>{ 1, 1 }); // inserted directly: the site would offer these guests a request instead
         update new Opportunity(Id = ids[1], Wants_VIP__c = true);
 
         Test.startTest();
@@ -157,32 +157,8 @@ private class GatherlyWaitlistTest {
         Test.stopTest();
 
         Map<Id, Opportunity> m = reload(ids);
-        Assert.areEqual('Interested', m.get(ids[0]).StageName, 'did not ask for VIP');
-        Assert.areEqual('Approved', m.get(ids[1]).StageName);
-        Assert.isTrue(m.get(ids[1]).Is_VIP__c);
-        Assert.isTrue(m.get(ids[1]).Waitlist_Offer__c);
-        Assert.areEqual(900, [SELECT UnitPrice FROM OpportunityLineItem WHERE OpportunityId = :ids[1]].UnitPrice, 'priced as a VIP ticket');
-        Assert.areEqual('Interested', m.get(ids[2]).StageName);
-    }
-
-    @IsTest
-    static void aLostVipRaceRemembersTheWishForVip() {
-        Id night = ev('Wait AI Night');
-        GatherlyService.bookTickets(night, guest('Filler'), 10);
-        Test.startTest();
-        GatherlyService.Result r = GatherlyService.requestVip(night, guest('Vera'), 4, null);
-        GatherlyService.Result r2 = GatherlyService.requestVip(night, guest('Vic'), 1, null);
-        GatherlyService.approve(r.registrationId);
-        GatherlyService.approve(r2.registrationId);
-        String t1 = [SELECT Pay_Token__c FROM Opportunity WHERE Id = :r.registrationId].Pay_Token__c;
-        String t2 = [SELECT Pay_Token__c FROM Opportunity WHERE Id = :r2.registrationId].Pay_Token__c;
-        Assert.areEqual('PAY', GatherlyCheckout.startVipPayment(t1).state, 'Vera takes all 4 VIP seats');
-        Assert.areEqual('GONE', GatherlyCheckout.startVipPayment(t2).state);
-        Opportunity vic = reload(new List<Id>{ r2.registrationId }).get(r2.registrationId);
-        Assert.areEqual('Interested', vic.StageName);
-        Assert.isTrue(vic.Wants_VIP__c, 'still first in line for a VIP seat');
-        Assert.isFalse(vic.Is_VIP__c);
-        Test.stopTest();
+        Assert.areEqual('Interested', m.get(ids[0]).StageName);
+        Assert.areEqual('Interested', m.get(ids[1]).StageName, 'a wish for VIP does not skip the Approver');
     }
 
     @IsTest

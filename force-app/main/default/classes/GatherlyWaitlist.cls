@@ -8,7 +8,7 @@
  *                              |  seat taken first   -> back to Interested, same place in line (see GatherlyCheckout.startVipPayment)
  *
  * It is a "wave": a few more people are offered than there are seats (WAVE), because the first to pay wins and some will not.
- * Ordinary seats go to anyone on the list. VIP seats open only once the event is full, and go to those who wanted VIP.
+ * Only ordinary seats are offered from the list. Once an event is full, extra seats (VIP approvals) are the Approver's to give, not the waitlist's.
  * The offer email is sent by the "Waitlist offer" flow when the stage changes.
  */
 public without sharing class GatherlyWaitlist {
@@ -35,22 +35,19 @@ public without sharing class GatherlyWaitlist {
     }
 
     private static void offerFor(Product2 e, Datetime now) {
-        Boolean vip = e.Public_Seats_Left__c <= 0; // VIP seats open once the event is full
-        Integer free = (vip ? (e.Special_Requests__c == true ? e.VIP_Seats_Left__c : 0) : e.Public_Seats_Left__c).intValue();
+        Integer free = e.Public_Seats_Left__c.intValue(); // a full event offers nothing: extra seats are the Approver's to give, not the waitlist's
         if (free <= 0) {
             return;
         }
-        // people who already hold a live pay link for this kind of seat: they may still pay, so they count against the wave
+        // people who already hold a live waitlist pay link: they may still pay, so they count against the wave
         Integer outstanding = 0;
         for (Opportunity o : [
-            SELECT Seats__c, Is_VIP__c, Waitlist_Offer__c
+            SELECT Seats__c
             FROM Opportunity
-            WHERE Event__c = :e.Id AND StageName = 'Approved' AND Approval_Expires__c > :now
+            WHERE Event__c = :e.Id AND StageName = 'Approved' AND Waitlist_Offer__c = TRUE AND Approval_Expires__c > :now
             WITH SYSTEM_MODE
         ]) {
-            if ((o.Is_VIP__c == true) == vip && (vip || o.Waitlist_Offer__c == true)) {
-                outstanding += o.Seats__c.intValue();
-            }
+            outstanding += o.Seats__c.intValue();
         }
         Integer room = free * WAVE - outstanding;
         if (room <= 0) {
@@ -58,7 +55,7 @@ public without sharing class GatherlyWaitlist {
         }
         List<Opportunity> offers = new List<Opportunity>();
         for (Opportunity w : [
-            SELECT Id, Seats__c, Wants_VIP__c
+            SELECT Id, Seats__c
             FROM Opportunity
             WHERE Event__c = :e.Id AND StageName = 'Interested'
             WITH SYSTEM_MODE
@@ -68,25 +65,19 @@ public without sharing class GatherlyWaitlist {
             if (room <= 0) {
                 break;
             }
-            if (wants > free || (vip && w.Wants_VIP__c != true)) {
+            if (wants > free) {
                 continue; // cannot be given what they asked for: they keep their place in line
             }
             offers.add(
                 new Opportunity(
-                    Id = w.Id, StageName = 'Approved', Waitlist_Offer__c = true, Is_VIP__c = vip,
+                    Id = w.Id, StageName = 'Approved', Waitlist_Offer__c = true, Is_VIP__c = false,
                     Pay_Token__c = GatherlyPayments.token(), Approval_Expires__c = GatherlyPayments.offerExpiry(e.Start__c)
                 )
             );
             room -= wants;
         }
-        if (offers.isEmpty()) {
-            return;
-        }
-        update as system offers; // the "Waitlist offer" flow emails each pay link
-        if (vip) {
-            for (Opportunity o : offers) {
-                GatherlyService.repriceBooking(o.Id, GatherlyPricing.seatPrice(e, true));
-            }
+        if (!offers.isEmpty()) {
+            update as system offers; // the "Waitlist offer" flow emails each pay link
         }
     }
 }

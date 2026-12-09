@@ -39,9 +39,6 @@ export default class GatherlyApprovalInbox extends LightningElement {
             when: fmt.format(new Date(r.eventStart)),
             asked: fmt.format(new Date(r.requestedOn)),
             seatsText: `${r.seats} seat${r.seats > 1 ? 's' : ''}`,
-            vipText: `${r.vipSeatsLeft} of ${r.reservedVipSeats} VIP seats left`,
-            fitClass: r.fits ? 'fit fit--ok' : 'fit fit--no',
-            fitText: r.fits ? 'Seats available' : 'More requests than seats: first to pay gets them',
             approveDisabled: !this.inbox.canDecide || this.busyId === r.id,
             rejectDisabled: !this.inbox.canDecide || this.busyId === r.id
         }));

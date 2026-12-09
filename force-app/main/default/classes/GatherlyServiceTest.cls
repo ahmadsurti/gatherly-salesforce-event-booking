@@ -1,6 +1,6 @@
 @IsTest
 private class GatherlyServiceTest {
-    // Venue: 2 rows x 5 seats = 10. The VIP event adds 4 EXTRA VIP seats at the back (C1-C4), on top of the 10.
+    // Venue: 2 rows x 5 seats = 10. The VIP event can hand out EXTRA seats at the back (C1, C2 ...), on top of the 10, with no limit.
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Test Hall', City__c = 'Ahmedabad', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -9,7 +9,7 @@ private class GatherlyServiceTest {
             new Product2(Is_Event__c = true, 
                 Name = 'AI Night', Type_Name__c = 'AI', Status__c = 'Published', Venue__c = v.Id,
                 Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3),
-                Special_Requests__c = true, Reserved_VIP_Seats__c = 4
+                Special_Requests__c = true
             ),
             new Product2(Is_Event__c = true, 
                 Name = 'Founders Dinner', Type_Name__c = 'Dinner', Status__c = 'Published', Venue__c = v.Id,
@@ -47,16 +47,16 @@ private class GatherlyServiceTest {
     static void seatLayoutAndVipSeats() {
         Assert.areEqual(new List<String>{ 'A1', 'A2', 'B1', 'B2' }, GatherlyService.allSeats(2, 2));
         Product2 e = GatherlyService.getEvent(ev('AI Night').Id);
-        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3', 'C4' }, GatherlyService.vipSeats(e), 'extra seats are the rows behind the last venue row');
-        Assert.areEqual(10, e.Public_Capacity__c, 'VIP seats are extra: they never take seats from the normal capacity');
-        e.Reserved_VIP_Seats__c = 7; // 5 per row: C1-C5 then D1-D2
-        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3', 'C4', 'C5', 'D1', 'D2' }, GatherlyService.vipSeats(e));
+        Assert.isTrue(GatherlyService.vipSeats(e).isEmpty(), 'no extra seat is listed until one is given out');
+        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3' }, GatherlyService.freeVipSeats(e, 3), 'extra seats are the rows behind the last venue row');
+        Assert.areEqual(10, e.Public_Capacity__c, 'extra seats never take seats from the normal capacity');
+        Assert.areEqual(new List<String>{ 'C1', 'C2', 'C3', 'C4', 'C5', 'D1', 'D2' }, GatherlyService.freeVipSeats(e, 7), '5 per row: C1-C5 then D1-D2');
+        Assert.areEqual(100, GatherlyService.freeVipSeats(e, 100).size(), 'there is no limit on how many the Approver can say yes to');
         Assert.areEqual(new List<String>{ 'A', 'Z', 'Aa', 'Ba', 'Za', 'Ab' }, new List<String>{
             GatherlyService.rowLabel(0), GatherlyService.rowLabel(25), GatherlyService.rowLabel(26), GatherlyService.rowLabel(27), GatherlyService.rowLabel(51), GatherlyService.rowLabel(52)
         });
         e.Venue__r.Rows__c = 25; // back rows start at Z and carry on past it: Z1-Z5, Aa1-Aa5, Ba1-Ba2
-        e.Reserved_VIP_Seats__c = 12;
-        Assert.areEqual(new List<String>{ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Aa1', 'Aa2', 'Aa3', 'Aa4', 'Aa5', 'Ba1', 'Ba2' }, GatherlyService.vipSeats(e));
+        Assert.areEqual(new List<String>{ 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Aa1', 'Aa2', 'Aa3', 'Aa4', 'Aa5', 'Ba1', 'Ba2' }, GatherlyService.freeVipSeats(e, 12));
     }
 
     @IsTest
@@ -108,8 +108,8 @@ private class GatherlyServiceTest {
     static void bookingRulesAreEnforced() {
         Id vipEvent = ev('AI Night').Id;
         Map<String, List<String>> cases = new Map<String, List<String>>{
-            'is a VIP seat' => new List<String>{ 'C1' },
-            'does not exist' => new List<String>{ 'Z9' },
+            'does not exist' => new List<String>{ 'C1' }, // an extra seat is only ever given by the Approver, never picked
+
             'between 1 and' => new List<String>(),
             'selected twice' => new List<String>{ 'B1', 'B1' }
         };
@@ -185,11 +185,12 @@ private class GatherlyServiceTest {
 
         err = null;
         try {
-            GatherlyService.requestVip(eventId, guest('W', 'w@example.com'), 5, null);
+            GatherlyService.requestVip(eventId, guest('W', 'w@example.com'), 5, null); // more than the venue has seats
         } catch (GatherlyService.GatherlyException ex) {
             err = ex;
         }
-        Assert.isTrue(errorOf(err).contains('not enough VIP seats'));
+        Assert.isNull(err, 'there is no limit on extra seats');
+        Assert.areEqual(5, [SELECT Seats__c FROM Opportunity WHERE Guest_Email__c = 'w@example.com'].Seats__c);
     }
 
     static User approver() {
@@ -233,7 +234,7 @@ private class GatherlyServiceTest {
             Assert.areEqual(3, box.pending.size());
 
             Assert.areEqual('Approved', GatherlyApprovalController.approve(first).status);
-            Assert.areEqual('Approved', GatherlyApprovalController.approve(second).status, '3 + 2 seats approved for 4 VIP seats: not blocked');
+            Assert.areEqual('Approved', GatherlyApprovalController.approve(second).status, 'no limit on how many are approved');
 
             Exception err;
             try {
@@ -259,7 +260,6 @@ private class GatherlyServiceTest {
         Opportunity rejected = [SELECT StageName, Lead__c, Lead__r.Interest_Type__c FROM Opportunity WHERE Id = :third];
         Assert.areEqual('Rejected', rejected.StageName);
         Assert.areEqual('AI', rejected.Lead__r.Interest_Type__c, 'rejected guest stays a lead');
-        Assert.areEqual(4, GatherlyService.getEvent(eventId).VIP_Seats_Left__c);
         Test.stopTest();
     }
 
@@ -451,11 +451,6 @@ private class GatherlyServiceTest {
         Assert.isTrue(overlap.getErrors()[0].getMessage().contains('already booked'));
 
         GatherlyService.bookSeats(e.Id, guest('A', 'a@example.com'), new List<String>{ 'B1' });
-        e.Reserved_VIP_Seats__c = 6; // VIP approvals can be raised (or switched on) while the event fills
-        Assert.isTrue(Database.update(e, false).isSuccess());
-        update new Product2(Id = e.Id, VIP_Seats_Given__c = 3);
-        e.Reserved_VIP_Seats__c = 2; // but never below the VIP seats already given out
-        Assert.isFalse(Database.update(e, false).isSuccess());
         v.Rows__c = 3;
         Assert.isFalse(Database.update(v, false).isSuccess());
     }
@@ -468,7 +463,7 @@ private class GatherlyServiceTest {
         Assert.areEqual(2, events.size());
         GatherlyEventView detail = GatherlySiteController.getEvent(eventId);
         Assert.areEqual(new List<String>{ 'B1' }, detail.takenSeats);
-        Assert.areEqual(4, detail.vipSeats.size());
+        Assert.isTrue(detail.vipSeats.isEmpty());
         Assert.areEqual(9, detail.publicSeatsLeft);
 
         Assert.areEqual('Confirmed', GatherlySiteController.book(eventId, guest('B', 'b@example.com'), new List<String>{ 'B2' }).status);

@@ -1,7 +1,7 @@
 /**
  * Rules for Gatherly events and venues that a validation rule cannot express:
  *  - two events cannot overlap at the same venue
- *  - once people have registered, the venue and VIP setup are frozen (seat numbers must stay valid)
+ *  - once people have registered, the venue is frozen (seat numbers must stay valid)
  *  - a venue's seat layout is frozen once any of its events has registrations
  *  - publishing an event invites interested leads of the same event type
  *  - every event keeps a Standard Price Book entry that matches its ticket price
@@ -35,15 +35,6 @@ public with sharing class GatherlyEventTriggerHandler {
             }
             if (old != null && old.Total_Demand__c > 0 && e.Venue__c != old.Venue__c) {
                 e.addError('People have already registered for this event, so the venue can no longer change.');
-            }
-            // VIP can be switched on, or its extra seats raised, at any time (that is the point: turn it on as the event fills).
-            // It cannot shrink below the VIP seats already given out or held for someone who is paying.
-            if (old != null) {
-                Decimal taken = (old.VIP_Seats_Given__c == null ? 0 : old.VIP_Seats_Given__c) + (old.VIP_Seats_Held__c == null ? 0 : old.VIP_Seats_Held__c);
-                Decimal extra = e.Special_Requests__c && e.Reserved_VIP_Seats__c != null ? e.Reserved_VIP_Seats__c : 0;
-                if (extra < taken) {
-                    e.addError('Extra VIP seats cannot go below the ' + taken.intValue() + ' already given out or being paid for.');
-                }
             }
             if (e.Venue__c != null && e.Start__c != null && e.End__c != null) {
                 venueIds.add(e.Venue__c);

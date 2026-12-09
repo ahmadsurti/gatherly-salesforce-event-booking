@@ -27,12 +27,12 @@ Gatherly is an event-booking platform built entirely on Salesforce. Events are `
 | **Lead to customer** | Every person in a booking is their own Lead for that event until paid. Payment converts each Lead into its own Contact and Account and confirms the Opportunity. Accounts are never shared or reused: five people from the same company make five same-named Accounts, and an individual's Account is named after them. A failed or abandoned payment frees the seats and leaves the Leads. |
 | **QR tickets** | `GatherlyQr` is a small QR encoder (byte mode, error correction M, versions 1 to 6). Each person gets their own ticket and token. The code is drawn as an HTML table for the email and as rows for the ticket page (`?ticket=<token>`), which shows valid, void or invalid, the guest, who booked it and the seat. Every attendee has an email and gets their ticket directly (`Gatherly_Attendee_Ticket_Email` flow); the booker's confirmation also lists everyone's ticket links. |
 | **Waitlist** | The Interested stage is the waitlist, first come first served. When seats come back, `GatherlyWaitlist.offer` emails a pay link to about twice as many people as there are free seats; the first to pay wins and the rest keep their place. |
-| **VIP requests** | Extra VIP seats sit at the back on top of capacity and open only when the regular seats are gone. An Approver decides each request; the approval email carries a pay link. Guarded by the custom permission *Gatherly: Approve Requests*, in the UI and in Apex. |
+| **VIP requests** | When VIP Approvals is on for an event and every regular seat is taken, guests can ask to join. There is no limit: the Approver can say yes to as many people as they like until the event closes. Each approved guest gets a pay link (48 hours) and, once they pay, the next free seat at the back, on top of capacity. Nobody is approved onto a seat; the seat is given at payment. Guarded by the custom permission *Gatherly: Approve Requests*, in the UI and in Apex. |
 | **My events (no login)** | A device remembers the secrets of its own bookings in browser storage. On a new device the guest types an email and receives a one-time link; the reply is identical whether or not the address has booked, so typing an email never reveals bookings. |
 | **Live event page** | The "How full is it?" vessel (`gatherlyVessel`) polls `GatherlySiteController.pulse` every 20 seconds while the tab is visible, and refreshes on tap. |
-| **Leads** | Contact form checked by Cloudflare Turnstile, Email-to-Lead through an Email Service (`GatherlyEmailLeadHandler`), lead queues, duplicate and matching rules that warn only, and a merge handler that keeps the loser's emails, phones and names. |
+| **Leads** | Contact form checked by Cloudflare Turnstile, Email-to-Lead through an Email Service (`GatherlyEmailLeadHandler`), lead queues, duplicate and matching rules that warn only, and a merge handler that keeps the loser's emails, phones and names. Duplicates are merged by hand by the Event Organizer from the Potential Duplicates panel. |
 | **Emails** | Seven record-triggered flows call workflow email alerts: booking confirmed (with QR and every attendee's ticket link), attendee ticket, VIP approved, waitlist offer, My events link, event invite, enquiry received. |
-| **Organizer workspace** | Organizer dashboard, approver inbox, seat maps on the event and venue record pages, custom record pages for Lead, Contact and Account. |
+| **Organizer workspace** | Organizer dashboard, approver inbox, seat maps on the event and venue record pages, custom record pages for Lead, Contact and Account. The Organizer has full access (Modify All) to Leads, Contacts and Accounts, so they can merge duplicates by hand; bookings and attendees are view-only for them, and only the Approver can approve VIP requests. |
 | **Hold sweeper** | `GatherlyHoldSweeper` runs every 15 minutes (four scheduled jobs), releases lapsed holds and then offers the freed seats to the waitlist. |
 
 ## Prerequisites
@@ -81,7 +81,7 @@ sf project deploy start --source-dir force-app --target-org practice
 sf org assign permset --name Gatherly_Admin --target-org practice
 ```
 
-`Gatherly_Organizer` and `Gatherly_Approver` exist for the two staff roles. `scripts/apex/create-users.apex` creates a demo Organizer and Approver; **change the email addresses and usernames in it first**, it ships with the author's.
+`Gatherly_Organizer` (events, venues, demand, and full access to Leads, Contacts and Accounts for merging) and `Gatherly_Approver` (VIP approvals only) exist for the two staff roles. `scripts/apex/create-users.apex` creates a demo Organizer and Approver; **change the email addresses and usernames in it first**, it ships with the author's.
 
 ### 6. Configure the org (see the next two sections)
 
@@ -140,7 +140,7 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 | Email Relay | Setup > Email Relays, pointing at `smtp.gmail.com` (port 587), plus a domain filter. |
 | Razorpay webhook | Dashboard webhook URL `https://<site domain>/services/apexrest/gatherly/razorpay` (no `/gatherly` before `services`), events `payment.captured` and `payment.authorized`, same secret as `RazorpayWebhook`. With a live key only `payment.captured` confirms; with a `rzp_test_` key `payment.authorized` confirms too. |
 | Turnstile hostname | The site's domain must be allowed on your Turnstile site. Turnstile runs in a hosted page (`GatherlyCaptcha` static resource) because the LWR sandbox blocks Cloudflare's script. |
-| Email-to-Lead | Setup > Email Services > `GatherlyEmailToLead`: create an address for it. |
+| Email-to-Lead | Setup > Email Services > `GatherlyEmailToLead`: create an address for it. To test, email that address from a real mailbox: a Lead appears with Lead Source *Other*, the subject and message in its Description, owned by the General Enquiries queue. Auto-replies and bulk mail are ignored. |
 | Try it without Razorpay | Set Payment Gateway Class to `GatherlyFakeGateway`. The site shows its own test payment screen and no money moves. |
 
 ## How to use
@@ -151,14 +151,15 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 2. Open an event and choose how many tickets (1 to 10). The steps are Tickets, Details, Review. In Details, enter yours (email and phone required) and the name, email and type of everyone else, then pay.
 3. The seats are held for 7 minutes. After Razorpay's webhook confirms the payment you get an email with the QR ticket and a link to each person's ticket; every attendee also gets their own copy. The booking, with one ticket button per person, appears under **My events** on that device.
 4. If the event is full, join the **waitlist**. When a seat frees up you get a pay link; the first to pay gets it.
-5. If the event has VIP seats, request one. After approval you get a pay link.
+5. If the event is full and has VIP Approvals on, request a place. After approval you get a pay link.
 6. On a new device, open **My events**, type your email and use the one-time link you are emailed.
 
 **As an Event Organizer (app: Gatherly)**
 
-1. Create a Venue (rows x seats per row) and an Event Type, then an Event (Product) with times, venue, price and an optional VIP setup.
+1. Create a Venue (rows x seats per row) and an Event Type, then an Event (Product) with times, venue, price and VIP Approvals switched on or off.
 2. Attach the event picture (1200 x 1500 px portrait; an optional 1920 x 1080 banner) and set the status to Published. Publishing needs a picture; it also invites interested Leads of the same event type.
 3. Watch bookings, leads and seat maps from the dashboard and record pages.
+4. Merge duplicate Leads, Contacts or Accounts from the Potential Duplicates panel on the record. The merge handler keeps the losing record's emails and phones in the "Other" fields; keep the record whose email or phone you want as the master.
 
 **As an Event Approver (app: Gatherly Approvals)**
 
@@ -166,10 +167,10 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 
 ## Booking rules
 
-- Every person in a booking becomes a Lead for the event. Paid means a new Account and Contact for each person, never shared; duplicates only warn and are merged by hand.
+- Every person in a booking becomes a Lead for the event. Paid means a new Account and Contact for each person, never shared; duplicates only warn and are merged by hand by the Event Organizer (who has Modify All on Lead, Contact and Account for exactly this).
 - All events are paid, so every booking needs attendee details. Seats go to the people in sorted order (person 1 gets the first seat).
 - **Offer window** for waitlist offers: 24 h if the event is more than 3 days away, 6 h inside 3 days, 1 h on the last day, never past the start.
-- **VIP seats** are offered to waitlisters only when the event is full, and only to those who wanted VIP.
+- A full event offers nothing from the waitlist. Extra seats are the Approver's to give, so the waitlist is only offered ordinary seats that free up.
 - **Late payment:** a payment after the hold ended still confirms if the seats are free; otherwise the booking is flagged **Needs Refund**. Refunds are done by hand in Razorpay.
 - No two events overlap at a venue, and once people have booked, the venue is frozen.
 - Every booking carries three secrets: `Manage_Token__c` (My events), `Pay_Token__c` (pay link) and `Ticket_Token__c` (the booker's QR ticket, set at booking but valid only once confirmed). Every other attendee has a token of their own on `Attendee__c`.
@@ -182,7 +183,7 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 │   ├── classes/              # Apex: booking rules, payments, waitlist, tickets, My events, leads, controllers, tests
 │   ├── triggers/             # Opportunity, Product, Venue, Type, file link, merges; each calls a handler class
 │   ├── lwc/                  # gatherlySite (public site), vessel, quip, filters, seat maps, dashboard, approval inbox, theme
-│   ├── flows/                # six record-triggered email flows
+│   ├── flows/                # seven record-triggered email flows
 │   ├── email/ workflows/     # templates and the workflow email alerts the flows call
 │   ├── objects/              # Venue, Booked Seat, Event Type, Event Speaker, settings and secrets (mdt), custom fields
 │   ├── digitalExperiences/   # the Experience Cloud (LWR) site

@@ -37,10 +37,6 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Integer publicSeatsLeft;
     @AuraEnabled
-    public Integer vipSeatsLeft;
-    @AuraEnabled
-    public Integer reservedVipSeats;
-    @AuraEnabled
     public Integer seatsFilled;
     @AuraEnabled
     public Integer seatsBooked; // paid public seats (what the fill meter shows)
@@ -95,8 +91,6 @@ public without sharing class GatherlyEventView {
         address = e.Venue__r.Address__c;
         capacity = toInt(e.Capacity__c);
         publicSeatsLeft = Math.max(0, toInt(e.Public_Seats_Left__c));
-        vipSeatsLeft = Math.max(0, toInt(e.VIP_Seats_Left__c));
-        reservedVipSeats = e.Special_Requests__c ? toInt(e.Reserved_VIP_Seats__c) : 0;
         seatsFilled = toInt(e.Seats_Booked__c) + toInt(e.VIP_Seats_Given__c);
         seatsBooked = toInt(e.Seats_Booked__c);
         seatsHeld = toInt(e.Seats_Held__c);

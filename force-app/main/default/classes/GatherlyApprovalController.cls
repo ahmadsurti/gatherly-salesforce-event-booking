@@ -35,12 +35,6 @@ public with sharing class GatherlyApprovalController {
         public Datetime eventStart;
         @AuraEnabled
         public String venue;
-        @AuraEnabled
-        public Integer vipSeatsLeft;
-        @AuraEnabled
-        public Integer reservedVipSeats;
-        @AuraEnabled
-        public Boolean fits;
     }
 
     public class Inbox {
@@ -63,8 +57,7 @@ public with sharing class GatherlyApprovalController {
         for (Opportunity r : [
             SELECT Id, Reference__c, StageName, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Guest_Phone__c,
                 Guest_Company__c, Request_Note__c, Seats__c, Seat_Labels__c, CreatedDate, Decided_On__c,
-                Decided_By__r.Name, Event__c, Event__r.Name, Event__r.Start__c, Event__r.Venue__r.Name,
-                Event__r.VIP_Seats_Left__c, Event__r.Reserved_VIP_Seats__c
+                Decided_By__r.Name, Event__c, Event__r.Name, Event__r.Start__c, Event__r.Venue__r.Name
             FROM Opportunity
             WHERE Event__c != NULL AND (StageName = 'Requested' OR (Decided_On__c = LAST_N_DAYS:30 AND StageName IN ('Approved', 'Pending Payment', 'Confirmed', 'Rejected', 'Expired')))
             WITH SYSTEM_MODE
@@ -89,9 +82,6 @@ public with sharing class GatherlyApprovalController {
             row.eventName = r.Event__r.Name;
             row.eventStart = r.Event__r.Start__c;
             row.venue = r.Event__r.Venue__r.Name;
-            row.vipSeatsLeft = r.Event__r.VIP_Seats_Left__c == null ? 0 : r.Event__r.VIP_Seats_Left__c.intValue();
-            row.reservedVipSeats = r.Event__r.Reserved_VIP_Seats__c == null ? 0 : r.Event__r.Reserved_VIP_Seats__c.intValue();
-            row.fits = row.vipSeatsLeft >= row.seats;
             if (r.StageName == 'Requested') {
                 box.pending.add(row);
             } else {

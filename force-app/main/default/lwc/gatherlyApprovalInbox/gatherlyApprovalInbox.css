@@ -132,14 +132,7 @@
 .fit {
     font-size: 12px;
     font-weight: 500;
-}
-
-.fit--ok {
-    color: var(--ok-ink);
-}
-
-.fit--no {
-    color: var(--warn-ink);
+    color: var(--muted);
 }
 
 .empty {

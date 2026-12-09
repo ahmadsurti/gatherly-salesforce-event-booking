@@ -10,7 +10,7 @@ public without sharing class GatherlySiteController {
         List<GatherlyEventView> out = new List<GatherlyEventView>();
         for (Product2 e : [
             SELECT Id, Name, Status__c, Type_Name__c, Start__c, End__c, Description, Image_URL__c, Image_URLs__c, Tagline__c,
-                Special_Requests__c, Reserved_VIP_Seats__c, Ticket_Price__c, VIP_Price__c, Capacity__c, Public_Seats_Left__c, VIP_Seats_Left__c,
+                Special_Requests__c, Ticket_Price__c, VIP_Price__c, Capacity__c, Public_Seats_Left__c,
                 Seats_Booked__c, Seats_Held__c, VIP_Seats_Given__c, Interested_Seats__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c
             FROM Product2
             WHERE Is_Event__c = TRUE AND Status__c = 'Published' AND Start__c > :System.now()
@@ -52,8 +52,6 @@ public without sharing class GatherlySiteController {
         @AuraEnabled
         public Integer publicSeatsLeft;
         @AuraEnabled
-        public Integer vipSeatsLeft;
-        @AuraEnabled
         public Integer waitlistSeats;
         @AuraEnabled
         public Boolean isFull;
@@ -75,7 +73,6 @@ public without sharing class GatherlySiteController {
             p.seatsHeld = v.seatsHeld;
             p.seatsFilled = v.seatsFilled;
             p.publicSeatsLeft = v.publicSeatsLeft;
-            p.vipSeatsLeft = v.vipSeatsLeft;
             p.waitlistSeats = v.waitlistSeats;
             p.isFull = v.isFull;
             Datetime now = System.now();

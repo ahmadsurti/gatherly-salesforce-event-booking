@@ -46,7 +46,7 @@ export default class GatherlyEventSeatMap extends LightningElement {
             { label: 'Public seats left', value: d.publicSeatsLeft }
         ];
         if (d.specialRequests) {
-            out.push({ label: 'VIP seats left', value: `${d.vipSeatsLeft} / ${d.reservedVipSeats}` });
+            out.push({ label: 'Extra VIP seats given', value: (d.vipSeats || []).length });
         }
         return out;
     }

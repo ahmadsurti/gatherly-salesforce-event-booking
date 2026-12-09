@@ -133,7 +133,7 @@ export function isActive(f) {
 }
 
 const availability = (e) => {
-    const vip = e.isFull && e.specialRequests && e.vipSeatsLeft > 0;
+    const vip = e.isFull && e.specialRequests;
     if (vip) return ['vip'];
     return e.isFull ? ['soldout'] : ['open'];
 };

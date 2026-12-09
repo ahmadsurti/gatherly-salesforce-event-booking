@@ -80,28 +80,35 @@ public without sharing class GatherlyService {
     }
 
     /**
-     * Extra VIP seats sit BEHIND the last venue row: the rows carry on from the venue's last row, and after Z come Aa, Ba ... (a 10-row venue with 12 extra
-     * seats and 10 seats per row gets K1-K10 and L1-L2). They are on top of the venue capacity, never taken from it.
+     * Extra VIP seats have no limit: when VIP approvals are on, the Approver can say yes to as many people as they like. Each approved guest
+     * gets the next free seat BEHIND the last venue row: the rows carry on from the venue's last row, and after Z come Aa, Ba ... (a 10-row
+     * venue with 10 seats per row hands out K1, K2 ... K10, then L1 ...). They are on top of the venue capacity, never taken from it.
+     * Only the seats actually given out or held are listed (what the seat map draws).
      */
     public static List<String> vipSeats(Product2 e) {
-        List<String> vip = new List<String>();
-        if (!e.Special_Requests__c || e.Reserved_VIP_Seats__c == null) {
-            return vip;
-        }
+        Set<String> extra = takenSeats(e.Id);
+        extra.removeAll(allSeats(e));
         Integer rows = Integer.valueOf(e.Venue__r.Rows__c);
         Integer perRow = Integer.valueOf(e.Venue__r.Seats_Per_Row__c);
-        for (Integer i = 0; i < Integer.valueOf(e.Reserved_VIP_Seats__c) && rows + i / perRow < MAX_ROWS; i++) {
-            vip.add(rowLabel(rows + i / perRow) + (Math.mod(i, perRow) + 1));
+        List<String> vip = new List<String>();
+        for (Integer i = 0; vip.size() < extra.size() && rows + i / perRow < MAX_ROWS; i++) { // in seat order: K1, K2 ... K10, L1
+            String s = rowLabel(rows + i / perRow) + (Math.mod(i, perRow) + 1);
+            if (extra.contains(s)) {
+                vip.add(s);
+            }
         }
         return vip;
     }
 
-    /** Up to n of the event's extra VIP seats that nobody has taken or is holding. */
+    /** The next n extra VIP seats that nobody has taken or is holding. Fewer only if the seat labels run out (702 rows). */
     public static List<String> freeVipSeats(Product2 e, Decimal n) {
         Set<String> taken = takenSeats(e.Id);
+        Integer rows = Integer.valueOf(e.Venue__r.Rows__c);
+        Integer perRow = Integer.valueOf(e.Venue__r.Seats_Per_Row__c);
         List<String> free = new List<String>();
-        for (String s : vipSeats(e)) {
-            if (!taken.contains(s) && free.size() < n) {
+        for (Integer i = 0; free.size() < n && rows + i / perRow < MAX_ROWS; i++) {
+            String s = rowLabel(rows + i / perRow) + (Math.mod(i, perRow) + 1);
+            if (!taken.contains(s)) {
                 free.add(s);
             }
         }
@@ -119,8 +126,8 @@ public without sharing class GatherlyService {
     public static Product2 getEvent(Id eventId) {
         List<Product2> events = [
             SELECT Id, Name, Event_Owner__c, Status__c, Type_Name__c, Type__r.Lead_Queue__c, Start__c, End__c, Description, Ticket_Price__c, VIP_Price__c, Is_Event__c, Image_URL__c, Image_URLs__c, Tagline__c,
-                Special_Requests__c, Reserved_VIP_Seats__c, Capacity__c, Public_Capacity__c, Public_Seats_Left__c,
-                VIP_Seats_Left__c, Seats_Booked__c, Seats_Held__c, VIP_Seats_Given__c, Pending_Requests__c, Interested_Seats__c,
+                Special_Requests__c, Capacity__c, Public_Capacity__c, Public_Seats_Left__c,
+                Seats_Booked__c, Seats_Held__c, VIP_Seats_Given__c, Pending_Requests__c, Interested_Seats__c,
                 Venue__c, Venue__r.Name, Venue__r.City__c, Venue__r.Address__c, Venue__r.Rows__c, Venue__r.Seats_Per_Row__c
             FROM Product2
             WHERE Id = :eventId AND Is_Event__c = TRUE WITH SYSTEM_MODE
@@ -330,7 +337,7 @@ public without sharing class GatherlyService {
         if (e.Public_Seats_Left__c >= seats) {
             return 'BOOK';
         }
-        if (e.Special_Requests__c && e.Public_Seats_Left__c <= 0 && e.VIP_Seats_Left__c >= seats) { // VIP seats open only once the event is full
+        if (e.Special_Requests__c && e.Public_Seats_Left__c <= 0) { // extra seats open only once the event is full, and have no limit
             return 'REQUEST';
         }
         return 'INTEREST';
@@ -410,13 +417,9 @@ public without sharing class GatherlyService {
     /** Checks the chosen public seats are real, not VIP and not taken (or held). Returns them sorted. */
     public static List<String> checkPublicSeats(Product2 e, Set<String> wanted) {
         Set<String> layout = new Set<String>(allSeats(e));
-        Set<String> vip = new Set<String>(vipSeats(e));
         Set<String> taken = takenSeats(e.Id);
         List<String> unavailable = new List<String>();
         for (String s : wanted) {
-            if (vip.contains(s)) {
-                throw new GatherlyException('Seat ' + s + ' is a VIP seat. VIP seats are only given out once an Approver says yes.');
-            }
             if (!layout.contains(s)) {
                 throw new GatherlyException('Seat ' + s + ' does not exist at this venue.');
             }
@@ -444,8 +447,8 @@ public without sharing class GatherlyService {
         if (optionFor(e, seats) != 'REQUEST') {
             throw new GatherlyException(
                 e.Public_Seats_Left__c > 0
-                    ? 'Seats are still available - you can book them directly. VIP seats open only once every regular seat is taken.'
-                    : 'There are not enough VIP seats left for this request.'
+                    ? 'Seats are still available - you can book them directly. Extra seats open only once every regular seat is taken.'
+                    : 'This event does not take extra requests.'
             );
         }
         Integer open = [
@@ -487,7 +490,7 @@ public without sharing class GatherlyService {
 
     /**
      * The Approver can approve as many requests as they like. Approving does NOT give a seat: it emails a payment link, and the
-     * seat goes to whoever pays first (see GatherlyCheckout.startVipPayment). The approval is valid for Approval_Hours.
+     * seat is given when they pay (see GatherlyCheckout.startVipPayment). The approval is valid for Approval_Hours.
      */
     public static Result approve(Id registrationId) {
         Opportunity reg = pendingRequest(registrationId);

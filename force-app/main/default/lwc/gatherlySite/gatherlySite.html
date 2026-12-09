@@ -327,7 +327,7 @@
                             <p class="note">We hold your tickets while you pay, so nobody else can take them. Your booking is confirmed once the payment goes through.</p>
                         </template>
                         <template lwc:if={isRequestMode}>
-                            <p class="note">Regular tickets are gone. Our approver reviews each request for the {event.reservedVipSeats} extra VIP tickets. If yours is approved we'll email you a payment link, and VIP tickets go to whoever pays first.</p>
+                            <p class="note">Regular tickets are gone. Our approver reviews each request. If yours is approved we'll email you a payment link, and the ticket is yours once you pay.</p>
                         </template>
                         <template lwc:if={isInterestMode}>
                             <p class="note">This one's full, so we can't give you a ticket yet. Join the waitlist and we'll email you a pay link if a seat frees up. First to pay gets it.</p>
@@ -470,7 +470,8 @@
                             <div><dt>To pay</dt><dd class="num">{linkAmount}</dd></div>
                             <div><dt>Pay by</dt><dd>{linkPayBy}</dd></div>
                         </dl>
-                        <p class="note">Tickets go to whoever pays first. When you tap Pay we hold them for you while you pay. If they are gone first you keep your place on the waitlist.</p>
+                        <template lwc:if={linkIsOffer}><p class="note">Tickets go to whoever pays first. When you tap Pay we hold them for you while you pay. If they are gone first you keep your place on the waitlist.</p></template>
+                        <template lwc:if={linkIsRequest}><p class="note">Pay before the time above and your tickets are confirmed. When you tap Pay we hold them for you while you pay.</p></template>
                         <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
                         <div class="actions actions--start">
                             <button class="btn btn-primary" onclick={handleLinkPay} disabled={submitting}>Pay for my ticket</button>

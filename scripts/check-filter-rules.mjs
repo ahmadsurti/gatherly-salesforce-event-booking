@@ -8,7 +8,7 @@ const at = (iso, extra = {}) => ({ name: 'E', eventType: 'AI', city: 'Ahmedabad'
 const events = [
     at('2026-12-09T13:00:00Z', { name: 'Wed evening AI' }), // Wed 9 Dec, 18:30 IST
     at('2026-12-12T04:30:00Z', { name: 'Sat morning dinner', eventType: 'Dinner', city: 'Surat', ticketPrice: 0 }), // Sat 12 Dec, 10:00 IST
-    at('2027-01-20T10:00:00Z', { name: 'Far workshop', eventType: 'Workshop', isFull: true, specialRequests: true, vipSeatsLeft: 2 }),
+    at('2027-01-20T10:00:00Z', { name: 'Far workshop', eventType: 'Workshop', isFull: true, specialRequests: true }),
     at('2026-12-01T10:00:00Z', { name: 'Past one' })
 ];
 const names = (filters) => applyFilters(events, filters, now).map((e) => e.name);

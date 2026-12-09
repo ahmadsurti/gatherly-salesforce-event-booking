@@ -371,7 +371,7 @@ export default class GatherlySite extends LightningElement {
         const fill = e.capacity ? Math.round((100 * e.seatsFilled) / e.capacity) : 0;
         let status = 'On sale';
         let statusClass = 'status';
-        if (e.isFull && e.specialRequests && e.vipSeatsLeft > 0) {
+        if (e.isFull && e.specialRequests) {
             status = 'VIP tickets open';
             statusClass = 'status status--hot';
         } else if (e.isFull) {
@@ -485,11 +485,11 @@ export default class GatherlySite extends LightningElement {
         return this.otherEvents.length > 0;
     }
 
-    /** BOOK while regular seats remain; once the event is full, REQUEST if the extra VIP seats can cover the ask, else INTEREST. */
+    /** BOOK while regular seats remain; once the event is full, REQUEST if VIP approvals are on (no limit), else INTEREST. */
     get mode() {
         const e = this.event;
         if (!e || e.publicSeatsLeft > 0) return 'BOOK';
-        if (e.specialRequests && e.vipSeatsLeft >= this.seatCount) return 'REQUEST';
+        if (e.specialRequests) return 'REQUEST';
         return 'INTEREST';
     }
     get isBookMode() {
@@ -513,11 +513,11 @@ export default class GatherlySite extends LightningElement {
         if (!e) return '';
         if (!e.isFull) {
             return e.specialRequests
-                ? `${e.reservedVipSeats} extra VIP tickets open if every regular ticket sells out. Each one needs our team's approval.`
+                ? "If every regular ticket sells out, you can still ask to join. Each request needs our team's approval."
                 : 'Choose how many tickets in the next step. We give you your ticket numbers.';
         }
-        if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Every regular ticket is taken, but ${e.vipSeatsLeft} extra VIP ticket(s) remain. Send a request and our team will review it.`;
+        if (e.specialRequests) {
+            return 'Every regular ticket is taken, but we can often make room. Send a request and our team will review it.';
         }
         return `All ${e.capacity} tickets are taken. Join the waitlist and, if a seat frees up, we email you a pay link. The first to pay gets it.`;
     }
@@ -534,7 +534,7 @@ export default class GatherlySite extends LightningElement {
     get ctaLabel() {
         const e = this.event;
         if (!e || !e.isFull) return 'Get tickets';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Request a VIP ticket';
+        if (e.specialRequests) return 'Request a VIP ticket';
         return 'Join the waitlist';
     }
 
@@ -542,7 +542,7 @@ export default class GatherlySite extends LightningElement {
     get ctaTip() {
         const e = this.event;
         if (!e || !e.isFull) return '';
-        if (e.specialRequests && e.vipSeatsLeft > 0) return 'Regular tickets are gone. Our team reviews requests for the extra VIP tickets.';
+        if (e.specialRequests) return 'Regular tickets are gone. Our team reviews requests to add more people.';
         return "Sold out, not over. We'll add you to the waitlist and email you if a seat frees up.";
     }
 
@@ -709,12 +709,8 @@ export default class GatherlySite extends LightningElement {
     }
 
     get requestHint() {
-        const e = this.event;
         if (this.isRequestMode) {
-            return `${e.vipSeatsLeft} VIP ticket(s) left. If approved, we email you a payment link, and the ticket is yours once you pay.`;
-        }
-        if (e.specialRequests && e.vipSeatsLeft > 0) {
-            return `Only ${e.vipSeatsLeft} VIP ticket(s) remain, so a request for ${this.seatCount} can't be approved. You'll join the waitlist instead.`;
+            return 'If approved, we email you a payment link, and the ticket is yours once you pay.';
         }
         return "There are no tickets left, so you'll join the waitlist.";
     }
@@ -1284,7 +1280,7 @@ export default class GatherlySite extends LightningElement {
             case 'APPROVED':
                 card.label = 'Approved, pay to confirm';
                 card.tone = 'status status--hot';
-                card.detail = `Pay by ${by}. VIP tickets go to whoever pays first.`;
+                card.detail = `Pay by ${by}. Pay before then and the ticket is yours.`;
                 break;
             case 'HOLD':
                 card.label = 'Payment in progress';

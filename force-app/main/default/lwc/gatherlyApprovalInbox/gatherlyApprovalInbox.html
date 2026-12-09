@@ -4,7 +4,7 @@
             <div>
                 <p class="eyebrow">Gatherly · Approvals</p>
                 <h1>VIP-seat <span class="accent-italic">requests</span> <span class="count num">{pendingCount}</span></h1>
-                <p class="lede">Guests who asked for an extra VIP seat (at the back) after the regular seats sold out. Approve as many as you like: each guest gets a payment link, and the seats go to whoever pays first. Reject to keep them as a lead.</p>
+                <p class="lede">Guests who asked to join after the regular seats sold out. Approve as many as you like: each guest gets a payment link, and gets a seat at the back once they pay. Reject to keep them as a lead.</p>
             </div>
             <button class="btn btn-ghost" onclick={load}>Refresh</button>
         </header>
@@ -38,7 +38,7 @@
                         </dl>
                         <template lwc:if={r.note}><blockquote class="note">{r.note}</blockquote></template>
                         <footer class="card__foot">
-                            <span class={r.fitClass}>{r.fitText} · {r.vipText}</span>
+                            <span class="fit">No seat limit. Approved guests get a pay link, and the seat is theirs once they pay.</span>
                             <div class="buttons">
                                 <button class="btn btn-ghost" data-id={r.id} onclick={handleReject} disabled={r.rejectDisabled}>Reject</button>
                                 <button class="btn btn-primary" data-id={r.id} onclick={handleApprove} disabled={r.approveDisabled}>Approve</button>

@@ -4,7 +4,7 @@ private class GatherlyCheckoutTest {
         GatherlyPayments.gatewayOverride = 'GatherlyFakeGateway'; // these tests use the test gateway whatever the org's setting is
     }
 
-    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 per seat. AI Night: 4 extra VIP seats at the back, C1-C4 (900 each), on top of the 10 public seats (500).
+    // Venue 2 x 5 = 10 seats. Dinner: no VIP, 500 per seat. AI Night: VIP approvals with no limit, extra seats handed out at the back, C1, C2 ... (900 each), on top of the 10 public seats (500).
     @TestSetup
     static void setup() {
         Venue__c v = new Venue__c(Name = 'Pay Hall', City__c = 'Ahmedabad', Rows__c = 2, Seats_Per_Row__c = 5);
@@ -16,7 +16,7 @@ private class GatherlyCheckoutTest {
             ),
             new Product2(
                 Is_Event__c = true, Name = 'AI Night', Type_Name__c = 'AI', Status__c = 'Published', Venue__c = v.Id, Ticket_Price__c = 500, VIP_Price__c = 900,
-                Special_Requests__c = true, Reserved_VIP_Seats__c = 4, Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3)
+                Special_Requests__c = true, Start__c = System.now().addDays(10), End__c = System.now().addDays(10).addHours(3)
             ),
             new Product2(
                 Is_Event__c = true, Name = 'Free Meetup', Type_Name__c = 'Meetup', Status__c = 'Published', Venue__c = v.Id,
@@ -176,12 +176,12 @@ private class GatherlyCheckoutTest {
     }
 
     @IsTest
-    static void everyonePayingForTheReservedSeatsFirstComesFirstServed() {
+    static void everyoneApprovedGetsAnExtraSeatWhenTheyPay() {
         Id ai = ev('AI Night');
         fillPublicSeats(ai);
         String ta = approvedRequest(ai, 'A', 'va@example.com', 2);
         String tb = approvedRequest(ai, 'B', 'vb@example.com', 2);
-        String tc = approvedRequest(ai, 'C', 'vc@example.com', 2); // 6 seats approved for 4 VIP seats
+        String tc = approvedRequest(ai, 'C', 'vc@example.com', 2); // 6 seats approved: there is no limit
         Test.startTest();
         Assert.areEqual('READY', GatherlyCheckout.payInfo(ta).state);
         GatherlyCheckout.Checkout ca = GatherlyCheckout.startVipPayment(ta);
@@ -192,10 +192,8 @@ private class GatherlyCheckoutTest {
         Assert.areEqual(new List<String>{ 'C3', 'C4' }, cb.result.seats);
 
         GatherlyCheckout.Checkout cc = GatherlyCheckout.startVipPayment(tc);
-        Assert.areEqual('GONE', cc.state, 'the third guest is too late: no payment is taken');
-        Opportunity lost = [SELECT StageName, Is_VIP__c FROM Opportunity WHERE Pay_Token__c = NULL AND Guest_Email__c = 'vc@example.com'];
-        Assert.areEqual('Interested', lost.StageName);
-        Assert.isFalse(lost.Is_VIP__c);
+        Assert.areEqual('PAY', cc.state, 'the third guest is not too late: the seats never run out');
+        Assert.areEqual(new List<String>{ 'C5', 'D1' }, cc.result.seats, 'the rows carry on behind the venue');
         Test.stopTest();
     }
 
@@ -210,10 +208,9 @@ private class GatherlyCheckoutTest {
         GatherlyCheckout.Checkout cb = GatherlyCheckout.startVipPayment(tb);
         Assert.areEqual('Confirmed', GatherlyCheckout.confirm(ca.session.ref).status);
         Assert.isNotNull([SELECT Contact__c FROM Opportunity WHERE Pay_Token__c = :ta].Contact__c, 'the contact is created when they pay');
-        Product2 e = [SELECT VIP_Seats_Given__c, VIP_Seats_Held__c, VIP_Seats_Left__c FROM Product2 WHERE Id = :ai];
+        Product2 e = [SELECT VIP_Seats_Given__c, VIP_Seats_Held__c FROM Product2 WHERE Id = :ai];
         Assert.areEqual(2, e.VIP_Seats_Given__c);
         Assert.areEqual(2, e.VIP_Seats_Held__c);
-        Assert.areEqual(0, e.VIP_Seats_Left__c);
 
         // guest B walks away: the hold runs out, the approval is still valid, so the same link works again
         expireHold(booking(cb.session.ref).Id);
