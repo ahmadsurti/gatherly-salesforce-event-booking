@@ -52,10 +52,10 @@ public without sharing class GatherlyPayments {
         return cached;
     }
 
-    /** How long seats stay held while a guest pays: Gatherly Setting > Hold Minutes (7 as shipped). 15 only if the record has no value. */
+    /** How long seats stay held while a guest pays: Gatherly Setting > Hold Minutes (7 as shipped; 7 also if the record has no value). */
     public static Integer holdMinutes() {
         Decimal d = settings()?.Hold_Minutes__c;
-        return d == null ? 15 : d.intValue();
+        return d == null ? 7 : d.intValue();
     }
 
     /** How long a VIP approval link works: Gatherly Setting > Approval Hours (48 as shipped; 48 also if the record has no value). */
