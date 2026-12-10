@@ -85,7 +85,7 @@ Console app **Gatherly Support**, seven quick texts (greeting, where is my ticke
 ## 10. Things only a person can do (not in the repo)
 
 1. Click the verification link Salesforce emailed to the support inbox (Email-to-Case routing address), then in Gmail forward that inbox to the Salesforce-generated address shown on the routing address.
-2. Set agents to **Gatherly Available** in the console utility bar to receive work.
+2. Add the Omni-Channel utility to the console once: Setup > App Manager > Gatherly Support > Edit > Utility Items > Add Utility Item > Omni-Channel > Save. (Deploying it from the repo was tried and refused: the deploy could not load the Omni-Channel component's design information, probably because the admin no longer holds a Service Cloud licence.) Then agents set **Gatherly Available** there to receive work.
 3. Return refunded money in the Razorpay dashboard and mark it returned.
 4. **Knowledge User** (a tick on the user record) is needed to write or read articles in the console. A Developer Edition has one seat, held by the admin, so the two demo agents cannot open Knowledge in the console (the website Help page does not need it). A production org needs a Knowledge licence per agent. Enabling Lightning Knowledge in Setup was done once and cannot be undone.
 
