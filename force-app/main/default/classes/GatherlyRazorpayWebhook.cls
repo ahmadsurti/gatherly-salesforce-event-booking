@@ -4,6 +4,10 @@
  * (test keys only) "payment.authorized".
  * Nothing is trusted unless the X-Razorpay-Signature header matches the body signed with the webhook secret
  * (Gatherly Secret record "RazorpayWebhook"). The booking is found by the reference the payment window sent as the note "booking".
+ *
+ * Flow: receive checks the signature (GatherlyRazorpayGateway.verifyWebhook) > handle reads the event > GatherlyCheckout.confirmPaid
+ * checks the amount > GatherlyCheckout.confirm makes the booking Confirmed, which the confirmation email flow reacts to.
+ * Answers: 401 for a bad signature, 500 on an error (Razorpay then retries), 200 otherwise, including events it ignores.
  */
 @RestResource(urlMapping='/gatherly/razorpay/*')
 global without sharing class GatherlyRazorpayWebhook {

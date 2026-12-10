@@ -1,3 +1,13 @@
+/**
+ * Tests for GatherlyAttendees (the people on a group booking) and the per-person checks in GatherlyService.people / requireDetails.
+ * Scenarios:
+ *  - every person on a booking is a Lead from the start, with their own ticket token, and has no Contact until payment;
+ *  - paying gives each person their own Contact, Account, seat and ticket;
+ *  - each person's ticket page (GatherlyTicket) shows them and their own seat, and My events (GatherlyMine) lists everyone;
+ *  - the site API needs the booker's phone and everyone's details, with a name and an email for each person;
+ *  - an email cannot be used for two people, and a job title belongs only to a company attendee;
+ *  - a waitlisted group waits together as one booking.
+ */
 @IsTest
 private class GatherlyAttendeesTest {
     @TestSetup

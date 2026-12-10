@@ -1,7 +1,14 @@
 /* Gatherly theme - the one shared stylesheet. Components pull it in with @import 'c/gatherlyTheme'.
    Palette from the founder: Signal Lime, Move Green, Soft White, Orange, Ice, Mint. Nothing else.
    Fonts (static resource GatherlyFonts): Forum for headings, Comfortaa for everything else.
-   Logo: the G mark followed by "atherly" (see c-gatherly-mark). */
+   Logo: the G mark followed by "atherly" (see c-gatherly-mark).
+
+   How it connects: this is a CSS-only module (there is no .js or .html here). A component's own CSS starts with `@import 'c/gatherlyTheme';`
+   and then gets everything below: the colour and size variables, headings, buttons and small shared classes. The importers are
+   gatherlySite, gatherlyFilters, gatherlyPass, gatherlySeatMap, gatherlyEventSeatMap, gatherlyApprovalInbox and gatherlyOrganizerDashboard.
+   The variables are declared on :host, so each importing component gets its own copy; to change a colour for the whole product, change it
+   here. The fonts themselves are loaded by c/gatherlyFonts; this file only names them (--display is Forum, --sans is Comfortaa).
+   Rules in this file apply to every importer, so adding or changing one needs a look at every screen that imports it. */
 
 /* === VARIABLES === */
 :host {

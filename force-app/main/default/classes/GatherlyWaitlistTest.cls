@@ -1,3 +1,14 @@
+/**
+ * Tests for GatherlyWaitlist, with the related pay-link rules in GatherlyCheckout and GatherlyPayments (run on the test gateway).
+ * Scenarios:
+ *  - nothing is offered while the event is full, even with VIP approvals on, or when the event is not open;
+ *  - a failed payment offers the seats in waves, in the order people joined;
+ *  - the first to pay wins and the others go back to their place; a booking bigger than the free seats keeps its place;
+ *  - an offer that runs out can go back on the waitlist;
+ *  - the offer window shrinks as the event gets closer, and a VIP approval link never outlives the event;
+ *  - the live pulse (GatherlySiteController.pulse) shows payments in progress and when they end;
+ *  - a lapsed hold is offered to the waitlist at once, without waiting for the sweeper.
+ */
 @IsTest
 private class GatherlyWaitlistTest {
     static {

@@ -4,6 +4,9 @@
  * Two outputs, neither needs a hosted picture (a site guest cannot publish files): rows() for the ticket page, which draws them,
  * and html() for emails, a table of coloured cells that every mail app shows.
  * GatherlyQrTest checks the grid against fingerprints of grids that an independent QR reader accepted.
+ *
+ * Who calls it: only GatherlyTicket (encode, then rows for the ticket page or html for an email). Text longer than 106 characters
+ * is refused, so the ticket link must stay short.
  */
 public without sharing class GatherlyQr {
     // index 0 = version 1. Error correction M: all blocks of a version are the same size for versions 1 to 6.

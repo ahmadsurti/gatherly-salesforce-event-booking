@@ -1,3 +1,7 @@
+/*
+   Styles for c-gatherly-event-seat-map: only the row of numbers (capacity, seats filled ...) above the seat grid. The grid itself is
+   styled inside c-gatherly-seat-map. Colours and fonts come from c/gatherlyTheme (imported below).
+*/
 @import 'c/gatherlyTheme';
 
 .stats {

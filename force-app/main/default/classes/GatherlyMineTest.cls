@@ -1,3 +1,12 @@
+/**
+ * Tests for GatherlyMine ("My events" without a login) and the My events calls of GatherlySiteController. Scenarios:
+ *  - every booking gets its own secret, and a device sees only the bookings whose secrets it holds;
+ *  - waitlist places show their position in line;
+ *  - offers, lapsed links and tickets are described correctly for the guest;
+ *  - an emailed link is sent only to an address that has booked, opens once, and then hands over that address's bookings;
+ *  - a wrong or out-of-date link shows nothing;
+ *  - the site controller passes the calls through.
+ */
 @IsTest
 private class GatherlyMineTest {
     @TestSetup

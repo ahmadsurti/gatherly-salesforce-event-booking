@@ -1,3 +1,8 @@
+/*
+   Styles for c-gatherly-seat-map: stage bar, grid, seats and legend. Markup: gatherlySeatMap.html. Logic: gatherlySeatMap.js.
+   The seat state classes (seat--open, --taken, --chosen, --vip, --vip-taken) match the `state` values the JS assigns. Colours and
+   fonts come from c/gatherlyTheme (imported below). Used inside c-gatherly-event-seat-map on Salesforce record pages.
+*/
 @import 'c/gatherlyTheme';
 
 :host {

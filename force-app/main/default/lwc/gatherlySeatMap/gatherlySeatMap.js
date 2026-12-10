@@ -1,5 +1,15 @@
+// Reusable seat grid (presentation only): it draws the seats it is given and, when `selectable`, lets the user pick some. It loads no data.
+//
+// How it connects
+//   Parent: c-gatherly-event-seat-map (Venue and event record pages in Salesforce), which passes the data from
+//   GatherlySeatMapController.getSeatMap. The public site (gatherlySite) does not use it. It has no child components and calls no Apex.
+//   Inputs (@api): rows, seatsPerRow, takenSeats (labels like "A3"), vipSeats (the extra VIP labels placed in back rows), seatOwners
+//   (label -> text for the hover title, internal pages only), selectable, maxSelect, stageLabel, selected.
+//   Event fired: `seatchange`, detail { selected: [labels] }, only when `selectable` is true and the user picks or drops a seat. The
+//   record pages leave `selectable` off, so nothing fires there; the parent would have to listen for it if selection is ever used.
 import { LightningElement, api } from 'lwc';
 
+// Row letters run A to Z, then continue with two letters (see rowLabel).
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 /** Row names: A ... Z, then Aa, Ba ... Za, then Ab, Bb ... (same rule as GatherlyService.rowLabel). */
@@ -22,8 +32,8 @@ export default class GatherlySeatMap extends LightningElement {
     @api maxSelect = 10;
     @api stageLabel = 'Stage';
 
-    _selected = [];
-    message;
+    _selected = []; // labels the user has picked, kept as a private copy so the parent's array is never changed
+    message; // shown below the grid, e.g. when the user tries to pick more than maxSelect seats
 
     @api
     get selected() {
@@ -33,6 +43,8 @@ export default class GatherlySeatMap extends LightningElement {
         this._selected = value ? [...value] : [];
     }
 
+    // The rows to draw: each seat gets a state (open, taken, chosen, vip, vip-taken), a hover title and a CSS class. Normal rows come first; the
+    // extra VIP rows (labels beyond the venue's last row) are added after them.
     get grid() {
         const taken = new Set(this.takenSeats || []);
         const vip = new Set(this.vipSeats || []);
@@ -59,6 +71,7 @@ export default class GatherlySeatMap extends LightningElement {
                     state = 'vip';
                     title = `Seat ${label} - reserved for VIP approvals`;
                 }
+                // only a free, non-VIP seat can be clicked, and only when the grid is selectable
                 const canClick = this.selectable && !isTaken && !isVip;
                 // a gap in the middle of each row looks like an aisle
                 const aisle = this.seatsPerRow >= 8 && s === Math.ceil(this.seatsPerRow / 2);
@@ -97,6 +110,7 @@ export default class GatherlySeatMap extends LightningElement {
         return out;
     }
 
+    // The seat numbers printed above the grid; the middle column gets the aisle class so it lines up with the aisle gap in each row.
     get columnNumbers() {
         return Array.from({ length: this.seatsPerRow }, (_, i) => ({
             n: i + 1,
@@ -108,6 +122,7 @@ export default class GatherlySeatMap extends LightningElement {
         return (this.vipSeats || []).length > 0;
     }
 
+    // Pick or drop one seat, up to maxSelect, then tell the parent.
     handleSeat(event) {
         const label = event.currentTarget.dataset.seat;
         const chosen = new Set(this._selected);

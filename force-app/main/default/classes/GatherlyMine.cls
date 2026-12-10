@@ -4,12 +4,17 @@
  *   - a new device types an email and is sent a one-time link, to that address only (requestLink, then the "My events link" flow);
  *   - opening the link hands that device the secrets of every booking made with the address (openLink), and the link stops working.
  * Typing an email therefore reveals nothing: the answer is the same whether or not the address has booked.
+ *
+ * Who calls it: GatherlySiteController.myBookings, sendMyEventsLink and openMyEventsLink (the My events screens of gatherlySite), and
+ * GatherlyOpportunityTrigger (stamp). The email itself is sent by the flow Gatherly_Opp_My_Events_Link when Access_Link_Token__c
+ * changes. Its statuses mirror the stages in GatherlyCheckout and GatherlyWaitlist.
  */
 public without sharing class GatherlyMine {
     @TestVisible
     private static final Integer LINK_MINUTES = 30; // how long an emailed link works
     @TestVisible
     private static final Integer COOLDOWN_MINUTES = 10; // how often one address may ask for a link
+    // the most bookings one request may ask for
     private static final Integer MAX_TOKENS = 30;
 
     public class Booking {
@@ -80,6 +85,7 @@ public without sharing class GatherlyMine {
         }
     }
 
+    /** The bookings behind the secrets a device holds. A value that is not exactly 32 characters cannot be a secret and is ignored. */
     public static Mine forTokens(List<String> tokens) {
         Set<String> wanted = new Set<String>();
         for (String t : tokens == null ? new List<String>() : tokens) {
@@ -110,11 +116,13 @@ public without sharing class GatherlyMine {
             if (mine.isEmpty()) {
                 return;
             }
+            // rate limit: if any booking of this address was sent a link recently, quietly do nothing
             for (Opportunity o : mine) {
                 if (o.Access_Link_Sent__c != null && o.Access_Link_Sent__c > now.addMinutes(-COOLDOWN_MINUTES)) {
                     return;
                 }
             }
+            // the link is stored on the newest booking only; openLink then lists every booking of the address
             // the "My events link" flow emails the link when this changes; it goes only to the booking's own address
             update as system new Opportunity(
                 Id = mine[0].Id, Access_Link_Token__c = GatherlyPayments.token(), Access_Link_Expires__c = now.addMinutes(LINK_MINUTES), Access_Link_Sent__c = now
@@ -135,12 +143,17 @@ public without sharing class GatherlyMine {
             m.ok = false;
             return m;
         }
+        // one-time: the link is cleared before anything is returned, so it cannot be used again
         update as system new Opportunity(Id = hit[0].Id, Access_Link_Token__c = null, Access_Link_Expires__c = null);
         String address = hit[0].Guest_Email__c;
         m.bookings = view([SELECT Id FROM Opportunity WHERE Guest_Email__c = :address AND Event__c != NULL AND Manage_Token__c != NULL WITH SYSTEM_MODE LIMIT 50]);
         return m;
     }
 
+    /**
+     * Turns bookings into what the My events screen shows. It reads everything it needs in a few queries (the waitlist order once per
+     * event, all people in one go) so that a guest with many bookings stays inside the query limits.
+     */
     private static List<Booking> view(List<Opportunity> ids) {
         Datetime now = System.now();
         List<Opportunity> rows = [
@@ -148,6 +161,7 @@ public without sharing class GatherlyMine {
                 Seat_Labels__c, Is_VIP__c, StageName, Waitlist_Offer__c, Hold_Expires__c, Approval_Expires__c, Pay_Token__c, Ticket_Token__c, CreatedDate
             FROM Opportunity WHERE Id IN :ids WITH SYSTEM_MODE ORDER BY Event__r.Start__c ASC, CreatedDate ASC
         ];
+        // the order here (oldest first, then Id) is the same order GatherlyWaitlist.offerFor uses, so the place shown is the place served
         Map<Id, List<Id>> lines = new Map<Id, List<Id>>(); // event -> its waitlist in order, read once per event
         for (Opportunity o : rows) {
             if (o.StageName == 'Interested' && !lines.containsKey(o.Event__c)) {
@@ -188,6 +202,7 @@ public without sharing class GatherlyMine {
                 Person p = new Person();
                 p.name = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();
                 p.ticketNumber = a.Seat_Label__c;
+                // a ticket link is handed out only once the booking is confirmed
                 p.ticketToken = b.status == 'CONFIRMED' ? a.Ticket_Token__c : null;
                 p.isBooker = a.Position__c == 1;
                 p.hasEmail = a.Email__c != null;
@@ -198,6 +213,11 @@ public without sharing class GatherlyMine {
         return out;
     }
 
+    /**
+     * Works out the status the guest sees. CONFIRMED: paid. OFFER: a live waitlist pay link. APPROVED: a live VIP pay link. HOLD: seats
+     * held right now while they pay. WAITLIST: in line (position = place in line). REQUESTED: VIP request waiting for the Approver.
+     * REJECTED / EXPIRED: over. A pay link that has run out shows as EXPIRED.
+     */
     private static void setStatus(Booking b, Opportunity o, List<Id> waitlist, Datetime now) {
         Boolean linkLive = o.Pay_Token__c != null && o.Approval_Expires__c != null && o.Approval_Expires__c > now;
         if (o.StageName == 'Confirmed') {
@@ -211,6 +231,7 @@ public without sharing class GatherlyMine {
             Boolean held = o.Hold_Expires__c != null && o.Hold_Expires__c > now;
             b.status = held ? 'HOLD' : 'EXPIRED';
             b.deadline = held ? o.Hold_Expires__c : null;
+            // a hold that started from an approval or an offer still carries its pay token, so payment can be reopened
             b.payToken = held && linkLive ? o.Pay_Token__c : null;
         } else if (o.StageName == 'Interested') {
             b.status = 'WAITLIST';

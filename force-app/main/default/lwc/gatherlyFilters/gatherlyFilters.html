@@ -1,4 +1,14 @@
 <template>
+    <!--
+        Filter bar. One row: a chip for each filter, an "Add filter" pill, "Clear all", and the lime button (event count, or back-to-top arrow).
+        Script: gatherlyFilters.js (it builds the `chips`, `addFields` and `countText` values used here). Style: gatherlyFilters.css.
+        Placed only by c-gatherly-site on the public home page, in the hero and again as the floating bar (the `docked` property).
+
+        Structure of one chip: [field name] [operator button] [value button] [x]. The two middle buttons each open a menu (data-part
+        "op" or "val"); only one menu is open at a time. The `lwc:if` blocks below pick the editor for the field kind
+        (list, date, price or text), so every chip has exactly one editor. Menus are positioned inside the window by placeMenus() in the JS.
+        Every button carries data-id (the filter it belongs to) so the handlers know which filter to change.
+    -->
     <section class={barClass} onclick={markInside} onkeydown={handleKey} aria-label="Filter events">
         <div class="row">
             <template for:each={chips} for:item="c">

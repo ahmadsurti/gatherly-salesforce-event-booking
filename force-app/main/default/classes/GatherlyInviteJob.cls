@@ -8,6 +8,9 @@
  *
  * A lead counts as interested in a type if they joined the interested list / were rejected for an
  * event of that type, or a sales rep set Gatherly Interest on them.
+ *
+ * Who calls it: GatherlyEventTriggerHandler.afterSave queues it (System.enqueueJob) when an event becomes Published. The flow
+ * Gatherly_Event_Invite_Email fires when Lead.Invite_Product__c changes and sends the email.
  */
 public without sharing class GatherlyInviteJob implements Queueable {
     private final Set<Id> eventIds;

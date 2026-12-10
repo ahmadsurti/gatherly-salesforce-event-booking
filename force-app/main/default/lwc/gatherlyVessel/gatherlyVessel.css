@@ -1,3 +1,8 @@
+/*
+   Styles for c-gatherly-vessel. Markup: gatherlyVessel.html. Logic: gatherlyVessel.js.
+   The liquid colour arrives as the CSS variable --liquid (set inline by the JS). The level is changed only through a transform on
+   the layer, so the fill is animated by the browser. Motion (waves, steam, the rise) is switched off for visitors who prefer reduced motion.
+*/
 :host {
     display: block;
     height: 100%;

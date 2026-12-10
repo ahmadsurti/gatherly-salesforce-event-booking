@@ -1,3 +1,22 @@
+/**
+ * The main test class. It covers GatherlyService (seats, bookings, VIP requests, waitlist, leads) and, because they share the same
+ * test data, a few neighbours. Scenarios:
+ *  - seat labels and VIP seat labels; a confirmed booking creates its Contact and seats;
+ *  - double booking refused by the service check and, separately, by the database (unique Seat_Key__c);
+ *  - booking rules (checks on the guest and on the seats); draft and past events are closed;
+ *  - VIP requests only after the public seats sell out; the Approver can approve any number and no seat is given until payment;
+ *    who may approve (the Approver permission, also with a platform licence; the Organizer may not);
+ *  - a full event adds the guest to the waitlist as a Lead;
+ *  - leads: an existing Lead is converted, each event has its own Lead, new Leads go to the queue of the event type, a Lead with no
+ *    event is adopted by the first event;
+ *  - bookings carry Opportunity Products at the ticket price, and the seat counts follow the stage (GatherlyRollup);
+ *  - publishing invites interested Leads of the same type (GatherlyInviteJob); a venue and event are frozen once people register
+ *    (GatherlyEventTriggerHandler); publishing needs a picture;
+ *  - the controllers return views (GatherlySiteController, GatherlySeatMapController) and the dashboard shows demand
+ *    (GatherlyDashboardController);
+ *  - the event card carries picture, speakers and people count (GatherlyCardData); event types are a catalog (GatherlyTypeHandler);
+ *    deleting or replacing a picture updates the site (GatherlyFileLinkHandler).
+ */
 @IsTest
 private class GatherlyServiceTest {
     // Venue: 2 rows x 5 seats = 10. The VIP event can hand out EXTRA seats at the back (C1, C2 ...), on top of the 10, with no limit.

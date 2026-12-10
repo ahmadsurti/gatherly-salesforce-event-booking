@@ -1,9 +1,19 @@
 /**
- * Public (guest, no login) API for the Gatherly site.
- * Only exposes published, upcoming events and the three guest actions. Guests never get record
- * access of their own; all rules live in GatherlyService.
+ * The public (guest, no login) API of the Gatherly site. The gatherlySite component calls it through @salesforce/apex imports; it is
+ * the only Apex that component uses. Guests have no record access of their own, so it runs without sharing, and every rule lives in
+ * the classes it calls: GatherlyService, GatherlyCheckout, GatherlyTicket, GatherlyMine and GatherlyEnquiry.
+ *
+ * Every method follows one pattern: check what only the site can check (requireDetails: the phone and everyone's details), call the
+ * rule class, and turn any exception into a message that is safe for guests (toAura). Several methods first free lapsed seat holds
+ * (GatherlyCheckout.releaseExpired), so seats are never wrongly shown as taken.
+ * Event lists show only Published, upcoming events; the event page needs a Published event. The staff screens use their own
+ * controllers (GatherlyApprovalController, GatherlyDashboardController, GatherlySeatMapController).
+ * book() is not used by the site (it sells by ticket count through startCheckout); the tests use it.
  */
 public without sharing class GatherlySiteController {
+    // ---- events and the live event page
+
+    /** The home page list: published events that have not started (at most 100), with speakers and pictures. Called by gatherlySite on load. */
     @AuraEnabled
     public static List<GatherlyEventView> getEvents() {
         GatherlyCheckout.releaseExpired(null); // holds that ran out give their seats back before anyone sees availability
@@ -23,6 +33,7 @@ public without sharing class GatherlySiteController {
         return out;
     }
 
+    /** One event for the event page, with the seat map data (taken and VIP seats). Called by gatherlySite when a guest opens an event. */
     @AuraEnabled
     public static GatherlyEventView getEvent(Id eventId) {
         try {
@@ -59,6 +70,10 @@ public without sharing class GatherlySiteController {
         public Datetime nextRelease; // the soonest moment a held or offered seat may come back
     }
 
+    /**
+     * The live numbers of one event for the filling vessel (gatherlyVessel). gatherlySite asks for it every 20 seconds while an event page
+     * is visible. It frees lapsed holds first, so a seat that has just come back shows up.
+     */
     @AuraEnabled
     public static Pulse pulse(Id eventId) {
         try {
@@ -92,6 +107,9 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    // ---- booking without payment, VIP request and waitlist
+
+    /** Confirms named seats without payment. Not called by the site (see the class comment); the tests use it. */
     @AuraEnabled
     public static GatherlyService.Result book(Id eventId, GatherlyService.Guest guest, List<String> seats) {
         try {
@@ -102,6 +120,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** "Ask for a place": a VIP request once the event is full and VIP approvals are on. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyService.Result requestVip(Id eventId, GatherlyService.Guest guest, Integer seats, String note) {
         try {
@@ -112,6 +131,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** "Join the waitlist" when the seats asked for are not available. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyService.Result joinInterested(Id eventId, GatherlyService.Guest guest, Integer seats) {
         try {
@@ -134,6 +154,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** Saves every person on the form as a Lead before any payment. gatherlySite calls it when the guest continues from the details step. */
     @AuraEnabled
     public static void captureLead(Id eventId, GatherlyService.Guest guest) {
         try {
@@ -144,6 +165,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** The Pay step: holds the seats and returns a payment session (see GatherlyCheckout.start). Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyCheckout.Checkout startCheckout(Id eventId, GatherlyService.Guest guest, Integer tickets) {
         try {
@@ -154,6 +176,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** What a pay link (?pay=<token>, a VIP approval or a waitlist offer) shows before the guest taps Pay. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyCheckout.PayInfo payInfo(String token) {
         try {
@@ -164,6 +187,9 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    // ---- tickets
+
+    /** The ticket page (?ticket=<token>) and the card shown right after payment. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyTicket.Info ticket(String token) {
         try {
@@ -173,6 +199,9 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    // ---- pay links and payment
+
+    /** The Pay button on a pay link: takes the seats if they are still free and returns a payment session. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyCheckout.Checkout startVipCheckout(String token) {
         try {
@@ -182,6 +211,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** "Ask again" on a pay link that has run out: back to the Approver's inbox, or back on the waitlist. Called by gatherlySite. */
     @AuraEnabled
     public static void requestAgain(String token) {
         try {
@@ -191,7 +221,10 @@ public without sharing class GatherlySiteController {
         }
     }
 
-    /** The result of a redirect payment: the page the guest returns to asks what happened. */
+    /**
+     * What happened to a payment reference. gatherlySite polls it (every 2 seconds, up to a minute) after Razorpay's window says "paid",
+     * because only Razorpay's webhook confirms a booking, never the browser.
+     */
     @AuraEnabled
     public static GatherlyService.Result paymentStatus(String ref) {
         try {
@@ -202,8 +235,8 @@ public without sharing class GatherlySiteController {
     }
 
     /**
-     * The test payment screen's two buttons. Only works while the test gateway is active: with a real gateway the payment
-     * result comes from the gateway itself, never from the browser.
+     * The test payment screen's two buttons (called by gatherlySite). Only works while the test gateway is active: with a real gateway
+     * the payment result comes from the gateway itself, never from the browser.
      */
     @AuraEnabled
     public static GatherlyService.Result payTest(String ref, Boolean success) {
@@ -223,7 +256,7 @@ public without sharing class GatherlySiteController {
         }
     }
 
-    /** Real gateway: the guest tapped Pay. Returns what the payment window needs. */
+    /** Real gateway: the guest tapped Pay. Returns what the payment window needs (Razorpay: key, amount, reference). Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyPayments.Session gatewaySession(String ref) {
         try {
@@ -235,11 +268,13 @@ public without sharing class GatherlySiteController {
 
     // ---- contact form (Web-to-Lead) with a captcha
 
+    /** The public Turnstile key the contact form needs to draw its spam check. Called by gatherlySite. */
     @AuraEnabled
     public static String captchaSiteKey() {
         return GatherlyCaptcha.siteKey();
     }
 
+    /** The contact form: checks the spam answer and saves a Lead (see GatherlyEnquiry.submitForm). Called by gatherlySite. */
     @AuraEnabled
     public static void submitEnquiry(GatherlyService.Guest guest, Id eventId, String message, String captchaToken, String website) {
         try {
@@ -249,6 +284,10 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /**
+     * Turns an exception into one the site can show. A GatherlyException message is written for guests and passes through; anything
+     * else is logged and replaced by a general message, so internal details never reach a guest. GatherlyApprovalController uses it too.
+     */
     public static AuraHandledException toAura(Exception ex) {
         String msg = ex instanceof GatherlyService.GatherlyException
             ? ex.getMessage()
@@ -260,7 +299,10 @@ public without sharing class GatherlySiteController {
         aura.setMessage(msg);
         return aura;
     }
-    /** My events: the bookings behind the secrets this device holds. Nothing else is ever looked up by email. */
+
+    // ---- My events (no login)
+
+    /** My events: the bookings behind the secrets this device holds. Nothing else is ever looked up by email. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyMine.Mine myBookings(List<String> tokens) {
         try {
@@ -271,13 +313,14 @@ public without sharing class GatherlySiteController {
         }
     }
 
-    /** A new device asks for a link. The answer is always the same, so it cannot be used to find out who has booked. */
+    /** A new device asks for a link. The answer is always the same, so it cannot be used to find out who has booked. Called by gatherlySite. */
     @AuraEnabled
     public static void sendMyEventsLink(String email) {
+        // no try / catch here: requestLink never throws, so the answer cannot differ
         GatherlyMine.requestLink(email);
     }
 
-    /** Opens the one-time link from the email: this device then holds the bookings of that address. */
+    /** Opens the one-time link from the email (?mine=<token>): this device then holds the bookings of that address. Called by gatherlySite. */
     @AuraEnabled
     public static GatherlyMine.Mine openMyEventsLink(String token) {
         try {

@@ -1,7 +1,7 @@
 /**
  * The waitlist. A full event keeps taking names: a guest who joins is a booking in stage Interested, and the order of the list
- * is the order they joined. Whenever seats free up (a payment fails, a hold or an approval lapses, the organizer adds room) the
- * next people in line are emailed a pay link, and the first to pay gets the seat. That is the whole cycle:
+ * is the order they joined. Whenever seats free up (a payment fails, a hold or an approval lapses) the next people in line are
+ * emailed a pay link, and the first to pay gets the seat. The 15-minute sweeper also catches anything missed. The whole cycle:
  *
  *   Interested --offer--> Approved (Waitlist_Offer__c, with a pay link)  --pays--> Confirmed
  *                              |  link runs out      -> Expired
@@ -9,11 +9,16 @@
  *
  * It is a "wave": a few more people are offered than there are seats (WAVE), because the first to pay wins and some will not.
  * Only ordinary seats are offered from the list. Once an event is full, extra seats (VIP approvals) are the Approver's to give, not the waitlist's.
- * The offer email is sent by the "Waitlist offer" flow when the stage changes.
+ * The offer email is sent by the "Waitlist offer" flow (Gatherly_Opp_Waitlist_Offer) when the stage changes; Apex sends none.
+ *
+ * Who calls it: GatherlyCheckout (fail and release, so freed seats are offered at once) and GatherlyHoldSweeper (offer(null)).
+ * The guest opens the pay link through GatherlySiteController.startVipCheckout, and GatherlyMine shows the offer as OFFER.
  */
 public without sharing class GatherlyWaitlist {
+    // the first to pay wins, so more people than seats are offered; the others keep their place in the line
     @TestVisible
     private static final Integer WAVE = 2; // people offered per free seat
+    // when offer(null) looks at every event with a waitlist, one run stops at this many (governor limits)
     private static final Integer MAX_EVENTS_PER_RUN = 50;
 
     /** Offer freed seats of these events (all events that have a waitlist when null). Safe to run as often as you like. */
@@ -54,6 +59,7 @@ public without sharing class GatherlyWaitlist {
             return;
         }
         List<Opportunity> offers = new List<Opportunity>();
+        // first come, first served: oldest waitlist entry first (Id breaks a tie)
         for (Opportunity w : [
             SELECT Id, Seats__c
             FROM Opportunity
@@ -61,6 +67,8 @@ public without sharing class GatherlyWaitlist {
             WITH SYSTEM_MODE
             ORDER BY CreatedDate ASC, Id ASC
         ]) {
+            // a booking is offered whole: all of its tickets or none. Each person is compared with all the free seats, not with what is
+            // left after earlier offers, because the wave deliberately offers more people than there are seats.
             Integer wants = w.Seats__c.intValue();
             if (room <= 0) {
                 break;
@@ -68,6 +76,7 @@ public without sharing class GatherlyWaitlist {
             if (wants > free) {
                 continue; // cannot be given what they asked for: they keep their place in line
             }
+            // Is_VIP__c = false: a waitlist offer is always for ordinary seats. The pay token and its expiry are what the pay link needs.
             offers.add(
                 new Opportunity(
                     Id = w.Id, StageName = 'Approved', Waitlist_Offer__c = true, Is_VIP__c = false,

@@ -1,10 +1,16 @@
 /**
  * Every Gatherly event is a Product with an entry in the Standard Price Book, so bookings can carry real
  * Opportunity Products. The entry's price is the event's Ticket Price (0 = free).
+ * The VIP price is not a price book entry: a VIP booking's Opportunity Product line simply uses it as its unit price
+ * (GatherlyService.saveBooking and repriceBooking).
+ *
+ * Who calls it: GatherlyEventTriggerHandler.afterSave (syncEntries, whenever an event is saved), GatherlyService (price book Id, entry
+ * and prices for each booking), GatherlyCheckout (amounts to pay), GatherlyEventView (the price shown on the site).
  */
 public without sharing class GatherlyPricing {
     private static Id standardId;
 
+    /** The Standard Price Book Id, found once. Tests cannot query it, so they ask Test.getStandardPricebookId(). */
     public static Id standardPricebookId() {
         if (standardId == null) {
             standardId = Test.isRunningTest()
@@ -59,6 +65,7 @@ public without sharing class GatherlyPricing {
         return pe[0].Id;
     }
 
+    /** The ordinary seat price. An event with no price is free (0): GatherlyCheckout books free events without payment. */
     public static Decimal ticketPrice(Product2 e) {
         return e.Ticket_Price__c == null ? 0 : e.Ticket_Price__c;
     }

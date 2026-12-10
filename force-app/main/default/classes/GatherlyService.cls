@@ -1,5 +1,7 @@
 /**
- * Core Gatherly booking rules. Everything that changes seats goes through here.
+ * The core booking rules: seat labels, checking the people on a booking, free (no payment) bookings, VIP requests, the waitlist
+ * (stage Interested), Approver decisions, and the "one Lead per person per event" rules. Paid bookings are in GatherlyCheckout,
+ * which calls back into this class for the event lock, seats, bookings and people.
  *
  * Double booking is prevented in two layers:
  *  1. The event row is locked (SELECT ... FOR UPDATE) before seats are checked, so two
@@ -8,7 +10,16 @@
  *     bypassed the database itself rejects a second copy of the same seat.
  *
  * An event is a Product2 and a booking / VIP request / interested-list entry is an Opportunity (stage = what it is):
- * Confirmed, Requested, Approved, Rejected, Interested. Each Opportunity carries one Opportunity Product for its seats.
+ * Pending Payment (seats held while the guest pays), Confirmed, Requested, Approved, Rejected, Expired, Interested.
+ * Each Opportunity carries one Opportunity Product for its seats, and one Attendee__c per person (GatherlyAttendees).
+ *
+ * Who calls it: GatherlySiteController (the public site API used by the gatherlySite component), GatherlyCheckout,
+ * GatherlyWaitlist (event lock), GatherlyAttendees (leads, contacts), GatherlyEnquiry and GatherlyEmailLeadHandler (leads from
+ * the contact form and from email), GatherlyApprovalController (approve and reject, from the gatherlyApprovalInbox component),
+ * GatherlyEventView and GatherlySeatMapController (seat lists).
+ * What it calls: GatherlyPricing (price book entry and prices), GatherlyPayments (tokens, approval expiry), GatherlyAttendees.
+ * Side effects it relies on: every Opportunity save runs GatherlyOpportunityTrigger (tokens, QR code, seat counts through
+ * GatherlyRollup), and record-triggered flows send the emails. This class never sends an email.
  *
  * Runs without sharing because public site guests have no record access of their own.
  * Callers (the controllers) decide who may call what.
@@ -77,6 +88,7 @@ public without sharing class GatherlyService {
         return seats;
     }
 
+    /** The seat labels of the event's venue. The event must have Venue__r.Rows__c and Seats_Per_Row__c loaded (getEvent does). */
     public static List<String> allSeats(Product2 e) {
         return allSeats(Integer.valueOf(e.Venue__r.Rows__c), Integer.valueOf(e.Venue__r.Seats_Per_Row__c));
     }
@@ -117,6 +129,7 @@ public without sharing class GatherlyService {
         return free;
     }
 
+    /** Every seat row of the event: paid seats AND seats held for someone who is paying (a hold is a real Booked_Seat__c row). */
     public static Set<String> takenSeats(Id eventId) {
         Set<String> taken = new Set<String>();
         for (Booked_Seat__c s : [SELECT Seat_Label__c FROM Booked_Seat__c WHERE Event__c = :eventId WITH SYSTEM_MODE]) {
@@ -125,6 +138,9 @@ public without sharing class GatherlyService {
         return taken;
     }
 
+    // ---------------------------------------------------------------- reading the event, and the lock
+
+    /** The one query used for an event everywhere. System mode: site guests have no read access to Product2 or Venue__c. */
     public static Product2 getEvent(Id eventId) {
         List<Product2> events = [
             SELECT Id, Name, Event_Owner__c, Status__c, Type_Name__c, Type__r.Lead_Queue__c, Start__c, End__c, Description, Ticket_Price__c, VIP_Price__c, Is_Event__c, Image_URL__c, Image_URLs__c, Tagline__c,
@@ -140,7 +156,11 @@ public without sharing class GatherlyService {
         return events[0];
     }
 
-    /** Locks the event row for the rest of the transaction. Concurrent bookings queue behind it. */
+    /**
+     * Locks the event row for the rest of the transaction. Concurrent bookings queue behind it. Call this BEFORE reading seat
+     * availability: the numbers are read again after the lock is held, because another booking may have committed while we waited.
+     * The lock is released on commit or rollback. If the wait times out, asGatherly turns the error into "please try again".
+     */
     public static Product2 lockEvent(Id eventId) {
         List<Product2> locked = [SELECT Id FROM Product2 WHERE Id = :eventId WITH SYSTEM_MODE FOR UPDATE];
         if (locked.isEmpty()) {
@@ -149,6 +169,7 @@ public without sharing class GatherlyService {
         return getEvent(eventId); // fresh numbers, read after the lock is held
     }
 
+    /** An event takes bookings only while it is Published and has not started. */
     public static void assertOpen(Product2 e) {
         if (e.Status__c != 'Published' || e.Start__c <= System.now()) {
             throw new GatherlyException('This event is not open for registration.');
@@ -176,6 +197,7 @@ public without sharing class GatherlyService {
     private static final Pattern EMAIL = Pattern.compile('^[A-Za-z0-9._%+\\-]+@[A-Za-z0-9.\\-]+\\.[A-Za-z]{2,}$');
     private static final Pattern PHONE = Pattern.compile('^\\+?[0-9 ()\\-]{7,20}$');
 
+    /** Trims and checks one person (name, email, optional phone). Throws a GatherlyException with a message written for the guest. */
     public static Guest clean(Guest g) {
         return clean(g, true);
     }
@@ -198,6 +220,7 @@ public without sharing class GatherlyService {
         return g;
     }
 
+    // Emails are stored in lowercase so the same person is matched the same way everywhere (leads, already-booked notice, My events).
     private static void trim(Guest g) {
         g.firstName = String.isBlank(g.firstName) ? null : g.firstName.trim().left(40);
         g.lastName = String.isBlank(g.lastName) ? null : g.lastName.trim().left(80);
@@ -232,6 +255,7 @@ public without sharing class GatherlyService {
         List<Guest> rest = first.others;
         for (Integer i = 0; i < tickets - 1; i++) {
             Guest p;
+            // others is empty only for internal callers (tests, data loads); the site API always sends everyone, see requireDetails
             if (rest == null) {
                 p = new Guest(); // placeholder: only internal callers leave others empty
                 p.firstName = 'Guest ' + (i + 2);
@@ -261,7 +285,12 @@ public without sharing class GatherlyService {
         return out;
     }
 
-    /** A booking, request or interest is an Opportunity on the event's Product; its stage says which. */
+    // ---------------------------------------------------------------- building and saving a booking
+
+    /**
+     * An unsaved Opportunity for one booking, request or interest. The stage says which kind it is. The Opportunity belongs to the
+     * event owner, and its Close Date is the event day (Salesforce needs one). Callers add the stage-specific fields, then call saveBooking.
+     */
     public static Opportunity newBooking(Product2 e, Guest g, String stage, Integer seats) {
         return new Opportunity(
             Name = (g.firstName + ' ' + g.lastName + ' - ' + e.Name).left(120),
@@ -288,6 +317,7 @@ public without sharing class GatherlyService {
         if (o.Contact__c != null) {
             o.AccountId = [SELECT AccountId FROM Contact WHERE Id = :o.Contact__c WITH SYSTEM_MODE].AccountId;
         }
+        // This insert runs GatherlyOpportunityTrigger: the Manage and Ticket tokens are stamped and the event's seat counts are recalculated.
         insert as system o;
         insert as system new OpportunityLineItem(
             OpportunityId = o.Id, PricebookEntryId = GatherlyPricing.entryFor(e), Quantity = o.Seats__c,
@@ -305,12 +335,14 @@ public without sharing class GatherlyService {
         update as system lines;
     }
 
+    /** Makes the guest's Contact the primary Contact Role of the booking. Does nothing until the booking has a Contact. */
     public static void linkContactRole(Opportunity o) {
         if (o.Contact__c != null) {
             insert as system new OpportunityContactRole(OpportunityId = o.Id, ContactId = o.Contact__c, IsPrimary = true);
         }
     }
 
+    /** Rebuilds a Guest from a saved person, or (next method) from the booker's own fields on a saved booking, for work done later. */
     public static Guest guestOf(Attendee__c a) {
         Guest g = new Guest();
         g.firstName = a.First_Name__c;
@@ -334,7 +366,13 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- availability
 
-    /** What the guest can do for a given number of seats: BOOK, REQUEST or INTEREST. */
+    /**
+     * What the guest can do for a given number of seats:
+     *  BOOK      enough ordinary seats are left;
+     *  REQUEST   the event is completely full and VIP approvals are on (the Approver may add seats at the back);
+     *  INTEREST  anything else: the guest joins the waitlist.
+     * It reads the seat counts on the event, which GatherlyRollup keeps up to date.
+     */
     private static String optionFor(Product2 e, Integer seats) {
         if (e.Public_Seats_Left__c >= seats) {
             return 'BOOK';
@@ -347,6 +385,10 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- 1. confirmed booking
 
+    /**
+     * A confirmed booking for named seats, with no payment step. Used for free events (GatherlyCheckout.startPayment) and by
+     * GatherlySiteController.book, which the site itself does not call; the tests use it to set up bookings quickly.
+     */
     public static Result bookSeats(Id eventId, Guest guest, List<String> seatLabels) {
         return book(eventId, guest, seatLabels, null);
     }
@@ -357,6 +399,7 @@ public without sharing class GatherlyService {
     }
 
     private static Result book(Id eventId, Guest guest, List<String> seatLabels, Integer tickets) {
+        // Checks that need no database run first, so a bad request fails before the savepoint and the event lock are taken.
         Set<String> wanted = seatLabels == null ? null : wantedSeats(seatLabels);
         if (wanted == null) {
             assertSeatCount(tickets);
@@ -364,8 +407,10 @@ public without sharing class GatherlyService {
         List<Guest> people = people(guest, wanted == null ? tickets : wanted.size());
         Guest g = people[0];
 
+        // One unit of work: if any step below fails, the rollback undoes the booking, its people, its seats and any converted leads.
         Savepoint sp = Database.setSavepoint();
         try {
+            // Lock first, then check the seats: two guests booking the same event run one after the other.
             Product2 e = lockEvent(eventId);
             assertOpen(e);
 
@@ -375,6 +420,7 @@ public without sharing class GatherlyService {
             reg.Lead__c = leadFor(g, e); // lead first, always: it is converted below because the seats are paid for (or free)
             saveBooking(reg, e, false);
             GatherlyAttendees.add(reg, e, people);
+            // The seat rows go in before the people are confirmed. The unique Seat_Key__c is the last defence against a double booking.
             insertSeats(reg.Id, eventId, sorted, false);
             reg.Contact__c = GatherlyAttendees.confirm(reg, e, sorted); // every person's lead becomes their own contact and account
             reg.AccountId = [SELECT AccountId FROM Contact WHERE Id = :reg.Contact__c WITH SYSTEM_MODE].AccountId;
@@ -382,6 +428,7 @@ public without sharing class GatherlyService {
             linkContactRole(reg);
             return resultOf(reg.Id, sorted);
         } catch (Exception ex) {
+            // Roll back everything and give the guest a readable message (a lost seat race becomes "just taken").
             Database.rollback(sp);
             throw asGatherly(ex);
         }
@@ -440,6 +487,10 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- 2. VIP special request
 
+    /**
+     * A VIP request: allowed only when every ordinary seat is taken and the event has VIP Approvals on. It saves a Requested booking
+     * priced at the VIP price and holds NO seat; the Approver decides later (approve / reject). Called by GatherlySiteController.requestVip.
+     */
     public static Result requestVip(Id eventId, Guest guest, Integer seats, String note) {
         assertSeatCount(seats);
         List<Guest> people = people(guest, seats);
@@ -453,6 +504,7 @@ public without sharing class GatherlyService {
                     : 'This event does not take extra requests.'
             );
         }
+        // One open request per email per event, so a guest cannot queue up several.
         Integer open = [
             SELECT COUNT()
             FROM Opportunity
@@ -465,6 +517,7 @@ public without sharing class GatherlyService {
         reg.Request_Note__c = String.isBlank(note) ? null : note.trim().left(255);
         reg.Is_VIP__c = true;
         reg.Lead__c = leadFor(g, e); // a lead from the moment they ask; a contact only once they have paid
+        // true = the Opportunity Product line is priced at the VIP price
         saveBooking(reg, e, true);
         GatherlyAttendees.add(reg, e, people);
         return resultOf(reg.Id, new List<String>());
@@ -472,6 +525,10 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- 3. interested list
 
+    /**
+     * Puts the booking on the waitlist (stage Interested), only when the seats asked for are not available. No seat and no payment
+     * yet: GatherlyWaitlist later offers freed seats in the order people joined. Called by GatherlySiteController.joinInterested.
+     */
     public static Result joinInterested(Id eventId, Guest guest, Integer seats) {
         assertSeatCount(seats);
         List<Guest> people = people(guest, seats);
@@ -493,6 +550,7 @@ public without sharing class GatherlyService {
     /**
      * The Approver can approve as many requests as they like. Approving does NOT give a seat: it emails a payment link, and the
      * seat is given when they pay (see GatherlyCheckout.startVipPayment). The approval is valid for Approval_Hours.
+     * Called by GatherlyApprovalController.approve (the gatherlyApprovalInbox component); the Approver permission is checked there.
      */
     public static Result approve(Id registrationId) {
         Opportunity reg = pendingRequest(registrationId);
@@ -506,6 +564,10 @@ public without sharing class GatherlyService {
         return resultOf(reg.Id, new List<String>());
     }
 
+    /**
+     * Turns a request down. The guest stays a Lead for the event, and the rollup counts the rejected seats as demand (Interested_Seats__c),
+     * so the organizer sees how many people were turned away. Called by GatherlyApprovalController.reject.
+     */
     public static Result reject(Id registrationId) {
         Opportunity reg = pendingRequest(registrationId);
         Product2 e = getEvent(reg.Event__c);
@@ -517,6 +579,7 @@ public without sharing class GatherlyService {
         return resultOf(reg.Id, new List<String>());
     }
 
+    // FOR UPDATE locks the request, so two clicks (or two Approvers) cannot both decide it: the second one sees "already decided".
     private static Opportunity pendingRequest(Id registrationId) {
         List<Opportunity> regs = [
             SELECT Id, Event__c, StageName, Seats__c, Is_VIP__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c,
@@ -533,6 +596,10 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- seats
 
+    /**
+     * Creates the Booked_Seat__c rows. The same call makes a hold (booking in Pending Payment) and a final seat (Confirmed).
+     * isVip marks the extra seats behind the last venue row.
+     */
     public static void insertSeats(Id regId, Id eventId, List<String> labels, Boolean isVip) {
         List<Booked_Seat__c> rows = new List<Booked_Seat__c>();
         for (String s : labels) {
@@ -553,12 +620,14 @@ public without sharing class GatherlyService {
 
     // oldest to furthest along: when a person is in two stages, the later one is the one worth mentioning
     private static final List<String> LIVE_STAGES = new List<String>{ 'Interested', 'Requested', 'Approved', 'Pending Payment', 'Confirmed' };
+    // keeps the lookup small on a public endpoint
     private static final Integer MAX_NOTICE_EMAILS = 20;
 
     /**
      * Which of these emails already hold a live booking, request or waitlist place for this event, as lowercase email -> stage. The booker
      * and everyone added to a booking count. It only feeds a heads-up on the booking form: nobody is ever stopped from booking again.
      * Rejected and expired bookings do not count. It says nothing about who or what else is on the booking.
+     * Called by GatherlySiteController.alreadyBooked when the guest continues from the details step of the gatherlySite component.
      */
     public static Map<String, String> alreadyBooked(Id eventId, List<String> emails) {
         Set<String> wanted = new Set<String>();
@@ -596,11 +665,11 @@ public without sharing class GatherlyService {
     // ---------------------------------------------------------------- people (no duplicates)
 
     /**
-     * Paying guest: every paid event gets its OWN Account and Contact (founder's rule: nothing is reused between events).
-     * The lead for THIS event is converted into them, so the same person's leads for other events stay open. Duplicate rules
-     * only warn; the event organizer merges duplicates by hand (Potential Duplicates panel).
-     * One person's own new Account and Contact, made from their lead. A company attendee's Account is named after the company, an
-     * individual's after themselves. Nothing is shared: five people from one company make five Accounts (the duplicate rules only warn).
+     * One person's own new Account and Contact, made from their Lead when they have paid (called per person by GatherlyAttendees.confirm).
+     * Rules: every paid event gets its OWN Account and Contact (nothing is reused between events or between people). A company
+     * attendee's Account is named after the company, an individual's after themselves, so five people from one company make five
+     * Accounts. The Lead for THIS event is converted into them, so the same person's Leads for other events stay open. Duplicate
+     * rules only warn; the event organizer merges duplicates by hand (Potential Duplicates panel).
      */
     public static Id contactFor(Guest g, Id leadId, Id ownerId) {
         Account acc = newAccount(g, ownerId);
@@ -655,6 +724,7 @@ public without sharing class GatherlyService {
         }
     }
 
+    // always a new Account: Accounts are never shared or reused between people
     private static Account newAccount(Guest g, Id ownerId) {
         String name = g.company != null ? g.company : (g.firstName + ' ' + g.lastName);
         Account a = new Account(Name = name, OwnerId = ownerId);
@@ -662,8 +732,13 @@ public without sharing class GatherlyService {
         return a;
     }
 
+    // the Lead Status that means "converted", looked up once per transaction
     private static String convertedLabel;
 
+    /**
+     * Converts the Lead into the Account made for this person and returns the new Contact. No Opportunity is created (the booking
+     * already is one). Returns null on any failure, so contactFor falls back to making a plain Contact and the booking still completes.
+     */
     private static Id convertLead(Id leadId, Id accountId, Id ownerId) {
         try {
             if (convertedLabel == null) {
@@ -711,9 +786,10 @@ public without sharing class GatherlyService {
         return l.Id;
     }
 
-    /** New leads go to the queue set on the event's type (the team that follows up that kind of event), else the event owner. */
+    // queue name -> queue Id, remembered for the rest of the transaction
     private static final Map<String, Id> queueIds = new Map<String, Id>(); // a group of ten people is ten leads, one queue lookup
 
+    /** New leads go to the queue set on the event's type (the team that follows up that kind of event), else to the event owner. */
     private static Id leadOwnerFor(Product2 e) {
         String queue = e.Type__r?.Lead_Queue__c;
         if (String.isNotBlank(queue)) {
@@ -731,6 +807,7 @@ public without sharing class GatherlyService {
 
     // ---------------------------------------------------------------- helpers
 
+    /** The small answer the site needs after a booking step: reference, stage, seats, and the secrets (My events, ticket). */
     public static Result resultOf(Id regId, List<String> seats) {
         Opportunity r = [SELECT Reference__c, StageName, Manage_Token__c, Ticket_Token__c FROM Opportunity WHERE Id = :regId WITH SYSTEM_MODE];
         Result res = new Result();
@@ -743,6 +820,10 @@ public without sharing class GatherlyService {
         return res;
     }
 
+    /**
+     * Turns any exception into one with a message safe to show a guest. DUPLICATE_VALUE means the unique Seat_Key__c refused a seat
+     * (someone else got it first). "Record Currently Unavailable" means the event lock could not be obtained in time.
+     */
     public static GatherlyException asGatherly(Exception ex) {
         if (ex instanceof GatherlyException) {
             return (GatherlyException) ex;

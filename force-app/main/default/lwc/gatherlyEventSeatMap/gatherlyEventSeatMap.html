@@ -1,4 +1,10 @@
 <template>
+    <!--
+        Card wrapper for the seat map. Script: gatherlyEventSeatMap.js. Style: gatherlyEventSeatMap.css.
+        Placed on the Venue and Gatherly Event record pages (not on the public site). Shows a row of numbers (`stats`), then the child
+        c-gatherly-seat-map, which draws the seats, and for events a hint about hovering over a taken seat.
+        The refresh button in the card header calls load() again.
+    -->
     <lightning-card title={title} icon-name="custom:custom24">
         <lightning-button-icon slot="actions" icon-name="utility:refresh" alternative-text="Refresh" onclick={load}></lightning-button-icon>
         <div class="slds-p-horizontal_medium slds-p-bottom_medium">

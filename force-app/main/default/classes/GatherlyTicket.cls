@@ -1,11 +1,16 @@
 /**
  * A person's ticket. Every person on a booking (Attendee__c) has a secret Ticket_Token__c; the booker's is the booking's own. When a
- * booking becomes Confirmed the booking gets its QR code for the confirmation email, and each attendee with an email gets theirs
+ * booking becomes Confirmed the booking gets its QR code for the confirmation email, and each other attendee with an email gets theirs
  * (GatherlyAttendees.confirm) (Ticket_QR_Html__c, drawn by GatherlyQr as a table, so there is no picture file to host: a site guest can
  * create files but not publish them). The email links to the ticket page: the site opens ?ticket=<token> and draws the same code
  * full size, ready to be scanned at the door. The code holds that same link, so a phone camera is all the door staff need.
+ *
+ * Who calls it: GatherlyOpportunityTrigger (stamp), GatherlyAttendees (qrHtml, link), GatherlySiteController.ticket (info, for the
+ * ticket page and the screen shown right after payment) and GatherlyCalendar (lookup). It calls GatherlyQr (the code) and
+ * GatherlyCalendar (the calendar and map links shown on the ticket).
  */
 public without sharing class GatherlyTicket {
+    // the public site address; every emailed link and the QR code are built from it, so change it here if the site moves
     public static final String SITE = 'https://orgfarm-f671cb47f6-dev-ed.develop.my.site.com/gatherly/';
     private static final Integer EMAIL_MODULE_PX = 4; // 49 modules x 4 = 196 px wide
     private static final Integer MAX_CODES_PER_TRANSACTION = 20; // a code takes about 0.15 s of CPU; a data load must not time out
@@ -46,11 +51,15 @@ public without sharing class GatherlyTicket {
         public List<String> qrRows; // one line of 0 and 1 per row of the code; the page draws it
     }
 
+    /** The ticket page address for a token. The QR code holds exactly this link. */
     public static String link(String token) {
         return SITE + '?ticket=' + token;
     }
 
-    /** Before save: every confirmed booking gets its token, and its email code if it has none yet. */
+    /**
+     * Before save: every confirmed booking gets its token, and its email code if it has none yet. It runs BEFORE save so these are part of
+     * the same save that sets the stage to Confirmed, and the confirmation email flow (which runs after save) can already use them.
+     */
     public static void stamp(List<Opportunity> rows) {
         for (Opportunity o : rows) {
             if (o.StageName != 'Confirmed') {
@@ -95,6 +104,7 @@ public without sharing class GatherlyTicket {
             i.state = 'INVALID';
             return i;
         }
+        // a ticket is looked up by its Attendee__c token (the booker is person 1 and shares the booking's token)
         List<Attendee__c> rows = [
             SELECT
                 First_Name__c, Last_Name__c, Seat_Label__c, Booking__r.Reference__c, Booking__r.StageName, Booking__r.Seats__c, Booking__r.Is_VIP__c,
@@ -112,6 +122,7 @@ public without sharing class GatherlyTicket {
         }
         Attendee__c a = rows[0];
         Opportunity o = a.Booking__r;
+        // the ticket follows the booking: if the booking stops being Confirmed, the same link shows VOID
         i.state = o.StageName == 'Confirmed' ? 'VALID' : 'VOID';
         i.reference = o.Reference__c;
         i.guestName = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();

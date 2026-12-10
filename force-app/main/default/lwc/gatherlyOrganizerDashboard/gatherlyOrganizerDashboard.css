@@ -1,3 +1,8 @@
+/*
+   Styles for c-gatherly-organizer-dashboard (the organizer's home screen). Markup: gatherlyOrganizerDashboard.html. Logic: gatherlyOrganizerDashboard.js.
+   Colours, fonts and buttons come from c/gatherlyTheme (imported below). Sections, marked with === below: header, figure tiles, blocks,
+   event rows with their demand bars, event type cards. At 1000px and below the layout narrows (last rule in the file).
+*/
 @import 'c/gatherlyTheme';
 
 .sheet {

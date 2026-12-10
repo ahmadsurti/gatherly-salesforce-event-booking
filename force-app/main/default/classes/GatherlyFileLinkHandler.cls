@@ -6,6 +6,10 @@
  *            The site picks the portrait one for the wide card and the landscape one for narrow screens.
  *   speaker: Photo_URL__c = newest picture.
  * An event that loses its last picture stays published; the site simply shows the type's artwork again.
+ *
+ * Who calls it: GatherlyFileLinkTrigger (a File is attached or removed) and GatherlyDocumentTrigger (a File is deleted). The stamped
+ * URLs are read by GatherlyEventView and GatherlyCardData for the site, and the "needs a picture to publish" rule in
+ * GatherlyEventTriggerHandler checks Image_URL__c.
  */
 public without sharing class GatherlyFileLinkHandler {
     private static final Set<String> IMAGE_TYPES = new Set<String>{ 'png', 'jpg', 'jpeg', 'gif', 'webp' };

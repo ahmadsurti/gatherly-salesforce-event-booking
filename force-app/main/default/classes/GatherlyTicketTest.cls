@@ -1,3 +1,12 @@
+/**
+ * Tests for GatherlyTicket (the ticket token, link, QR code and ticket page) and GatherlyCalendar (calendar and map links, .ics file
+ * and its REST endpoint). Scenarios:
+ *  - a confirmed booking gets a token and a working link, which never changes on later saves; an unconfirmed booking has no ticket;
+ *  - the email QR code is stored on the booking and holds the ticket link;
+ *  - the ticket page shows the booking, and shows VOID once the booking is no longer Confirmed; unknown or short tokens are INVALID;
+ *  - the ticket carries calendar and map links; the organizer's map link is used exactly, and a link that is not https is never used;
+ *  - the .ics file is one event with two reminders and escaped, folded text, and is served only for a valid ticket.
+ */
 @IsTest
 private class GatherlyTicketTest {
     private static final String CRLF = '\r\n';

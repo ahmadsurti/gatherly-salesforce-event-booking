@@ -1,4 +1,12 @@
-// Sample data for a fresh org: 20 events with speakers, built so every booking case can be tried by hand.
+// Purpose: sample data for a fresh or practice org: 20 events with speakers, built so every booking case can be tried by hand.
+// When to run: once, after the metadata is deployed and before demonstrating the site. Not for production.
+// What it changes: inserts Venue__c, Gatherly_Type__c (only 'Community' if missing), Product2 (events) and Event_Speaker__c records.
+//   It creates no bookings, leads or users. Inserting the events fires the normal event trigger (GatherlyEventTriggerHandler).
+// What it needs: the metadata deployed, and these records already in the org because the script only looks them up and fails if one
+//   is missing: the event types named in the plan below (Creative, Workshop/Seminar, Dinner, Meetup, Panel Discussion, Pitch Night,
+//   Product Launch, Gala, Career Fair, Conference, Masterclass, Networking Mixer, Hackathon) and the venues Chef's Table, Skyline Hall,
+//   Studio 9, Pitch Pavilion, Harbor Ballroom, Garden Terrace, Commons Hall, Innovation Dome, The Loft and The Studio Room.
+//   (The script itself creates the type Community and six venues.)
 //   sf apex run -o practice -f scripts/apex/seed-demo.apex
 // Venues and types are reused by name, but events are added again, so run it once (clear events first to re-run).
 // Set dryRun = true to try it: everything is rolled back at the end.
@@ -16,10 +24,10 @@
 //   Coming Soon: Jazz on the Water .. Draft, must not show on the site
 // Every event is paid. No pictures are set, so the site shows its own default card art; upload pictures under Files.
 Boolean dryRun = false;
-Savepoint sp = Database.setSavepoint();
-GatherlyEventTriggerHandler.requireImage = false;
+Savepoint sp = Database.setSavepoint(); // used by the dry run to undo everything
+GatherlyEventTriggerHandler.requireImage = false; // normally a Published event must have a picture; the seed events have none, so skip that check for this run
 
-// ---- types
+// ---- step 1: types. Load the existing event types by name; add 'Community' (used by the Acoustic Jam) if it is missing.
 Map<String, Gatherly_Type__c> types = new Map<String, Gatherly_Type__c>();
 for (Gatherly_Type__c t : [SELECT Id, Name FROM Gatherly_Type__c]) {
     types.put(t.Name, t);
@@ -30,7 +38,8 @@ if (!types.containsKey('Community')) {
     types.put('Community', c);
 }
 
-// ---- venues: name, city, address, rows, seats per row (new ones only)
+// ---- step 2: venues: name, city, address, rows, seats per row (new ones only). Capacity is rows x seats per row; the small ones
+//      (Window Table, Reading Nook) exist so the sold-out and waitlist cases are quick to reach.
 Map<String, Venue__c> venues = new Map<String, Venue__c>();
 for (Venue__c v : [SELECT Id, Name FROM Venue__c]) {
     venues.put(v.Name, v);
@@ -53,7 +62,7 @@ for (Venue__c v : newVenues) {
     venues.put(v.Name, v);
 }
 
-// ---- events: name, type, venue, days from today (-1000 = starts in 5 hours), hour (IST, 24h), hours long, ticket price,
+// ---- step 3: the event plan (data only, nothing is saved here). One list per event: name, type, venue, days from today (-1000 = starts in 5 hours), hour (IST, 24h), hours long, ticket price,
 //      VIP price, VIP approvals (1 = on, no seat limit), status, tagline, description, speakers ("Name|Designation;Name|Designation")
 List<List<Object>> plan = new List<List<Object>>{
     new List<Object>{ 'Tonight: Acoustic Jam', 'Community', 'Backwater Barn', -1000, 0, 3, 100, 0, 0, 'Published', 'Bring a song, or just your ears',
@@ -118,6 +127,8 @@ List<List<Object>> plan = new List<List<Object>>{
         'Tomas Ferreira|Saxophonist' }
 };
 
+// ---- step 4: turn each plan row into a Product2 event. Start time = midnight GMT of the chosen day plus the IST hour (hour x 60 minutes, less
+//      the 330 minute offset of India time); the "-1000" marker means five hours from now. Column 8 fills the VIP Approvals checkbox.
 Datetime today = Datetime.newInstanceGmt(Date.today(), Time.newInstance(0, 0, 0, 0));
 List<Product2> events = new List<Product2>();
 for (List<Object> p : plan) {
@@ -131,7 +142,9 @@ for (List<Object> p : plan) {
         Special_Requests__c = (Integer) p[8] > 0,
         Tagline__c = (String) p[10], Description = (String) p[11]));
 }
-insert events;
+insert events; // one insert, so the event trigger runs once for the whole batch
+
+// ---- step 5: speakers. Parse each "Name|Designation;Name|Designation" string and attach the speakers to the event just inserted (same list position).
 
 List<Event_Speaker__c> speakers = new List<Event_Speaker__c>();
 for (Integer i = 0; i < plan.size(); i++) {
@@ -145,6 +158,8 @@ for (Integer i = 0; i < plan.size(); i++) {
     }
 }
 insert speakers;
+
+// ---- step 6: report, and undo everything when dryRun is true.
 
 System.debug('Seeded ' + events.size() + ' events and ' + speakers.size() + ' speakers');
 if (dryRun) {

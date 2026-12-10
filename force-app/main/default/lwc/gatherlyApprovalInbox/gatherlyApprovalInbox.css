@@ -1,3 +1,9 @@
+/*
+   Styles for c-gatherly-approval-inbox (the Approver's screen). Markup: gatherlyApprovalInbox.html. Logic: gatherlyApprovalInbox.js.
+   Colours, fonts, buttons (.btn, .btn-primary, .btn-ghost) and utility classes (.eyebrow, .muted, .num, .accent-italic) come from
+   the shared theme c/gatherlyTheme, imported on the next line. Layout: one white sheet, a header, a grid of request cards, then the
+   "decided" table, which becomes narrower at 800px and below.
+*/
 @import 'c/gatherlyTheme';
 
 .sheet {

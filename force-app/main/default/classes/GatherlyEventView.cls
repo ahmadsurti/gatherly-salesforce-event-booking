@@ -1,4 +1,10 @@
-/** Plain data sent to the Gatherly components (site, seat map, inbox). */
+/**
+ * Plain data sent to the Gatherly components (the public site and the seat map). One object per event, built from a Product2.
+ *
+ * Who calls it: GatherlySiteController (getEvents, getEvent, pulse) and GatherlySeatMapController build it. GatherlyCardData.fill adds
+ * the speakers, the attendee count and the event type artwork. The gatherlySite and gatherlyEventSeatMap components
+ * read it. The seat map fields are filled only by withSeatMap (event detail), not in the list.
+ */
 public without sharing class GatherlyEventView {
     @AuraEnabled
     public Id id;
@@ -66,6 +72,7 @@ public without sharing class GatherlyEventView {
     @AuraEnabled
     public Map<String, String> seatOwners; // internal pages only: seat -> "GTH-00012 · Jane Doe"
 
+    /** Copies what the screens need from the event. A missing number becomes 0, never null. */
     public GatherlyEventView(Product2 e) {
         id = e.Id;
         name = e.Name;
@@ -98,6 +105,7 @@ public without sharing class GatherlyEventView {
         isFull = publicSeatsLeft <= 0;
     }
 
+    /** Adds the seat map data: venue size, taken seats (paid or held) and the extra VIP seats given out. Detail pages only. */
     public GatherlyEventView withSeatMap(Product2 e) {
         rows = toInt(e.Venue__r.Rows__c);
         seatsPerRow = toInt(e.Venue__r.Seats_Per_Row__c);

@@ -2,6 +2,9 @@
  * Extra data for the event card: public picture URL, speakers and the live attendee count.
  * Pictures are plain Salesforce Files on the event / speaker. GatherlyFileLinkHandler gives each one a public link
  * and stamps it on the record (Image_URL__c / Photo_URL__c), because guests on the site cannot read Files themselves.
+ *
+ * Who calls it: GatherlySiteController.getEvents and getEvent call fill after building each GatherlyEventView. It reads
+ * Event_Speaker__c, Opportunity (for the people count) and Gatherly_Type__c (catchphrase, colour and vessel drawing of the event type).
  */
 public without sharing class GatherlyCardData {
     public class SpeakerView {
@@ -13,6 +16,7 @@ public without sharing class GatherlyCardData {
         public String photoUrl; // null = the site draws a generated avatar
     }
 
+    /** Completes the views in place: speakers, attendee count and event type artwork. A fixed number of queries serves any number of events. */
     public static void fill(List<GatherlyEventView> views) {
         if (views.isEmpty()) {
             return;

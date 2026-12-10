@@ -1,6 +1,10 @@
 /**
  * Organizer dashboard: how full each event is, how many more people wanted in, and what to do next.
  * Demand = every seat anyone asked for (booked + VIP + pending + rejected + interested).
+ *
+ * Who calls it: the gatherlyOrganizerDashboard component (getDashboard). It does not count bookings itself: it reads the numbers
+ * that GatherlyRollup keeps on each event (Seats_Booked__c, Total_Demand__c and so on) and the formula Overflow_Demand__c. Runs with
+ * sharing, so it shows what the signed-in user may see.
  */
 public with sharing class GatherlyDashboardController {
     public class EventRow {
@@ -86,6 +90,7 @@ public with sharing class GatherlyDashboardController {
         public List<TypeRow> byType = new List<TypeRow>();
     }
 
+    /** Everything the dashboard screen shows: totals, one row per event (last 180 days and upcoming, at most 200) and one row per event type. */
     @AuraEnabled
     public static Dashboard getDashboard() {
         Dashboard d = new Dashboard();
@@ -168,6 +173,7 @@ public with sharing class GatherlyDashboardController {
         return d;
     }
 
+    /** Picks the advice line and colour for one event. The first rule that matches wins, so the order matters. */
     @TestVisible
     private static void advise(EventRow r, Datetime now) {
         if (r.status != 'Published') {

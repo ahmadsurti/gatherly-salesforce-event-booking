@@ -1,3 +1,7 @@
+/*
+   Styles for c-gatherly-quip. The component fills the height of the card it is placed in (c-gatherly-site decides the card size).
+   Markup: gatherlyQuip.html.
+*/
 :host {
     display: block;
     height: 100%;

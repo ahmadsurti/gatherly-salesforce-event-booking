@@ -1,3 +1,7 @@
+// How it connects
+//   No properties, events or Apex. Placed by c-gatherly-site on the event page as <c-gatherly-quip> inside the "insight" card, next to
+//   the filling vessel. Not exposed to App Builder. The pictures are the .webp files in the static resource GatherlyQuips; every `file`
+//   name in QUIP_LIST below must match a file there (without the .webp). Markup: gatherlyQuip.html. Style: gatherlyQuip.css.
 import { LightningElement } from 'lwc';
 import QUIPS from '@salesforce/resourceUrl/GatherlyQuips';
 
@@ -35,9 +39,12 @@ const QUIP_LIST = [
     { file: 'flowers', lines: ['Hi beautiful.', 'Here\u2019s some flowers for you, angel.', 'Hi bro. Love your shirt bro. Here some flowers bro. Love.'] }
 ];
 
+// sessionStorage key that remembers the picture shown last, so opening the next event page does not show the same one twice in a row
 const LAST_KEY = 'gatherly-last-quip';
+// a random item from a list
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
+// The file name shown last time, or null if none is stored or the browser blocks storage.
 const lastShown = () => {
     try {
         return window.sessionStorage.getItem(LAST_KEY);
@@ -47,9 +54,10 @@ const lastShown = () => {
 };
 
 export default class GatherlyQuip extends LightningElement {
-    quip;
-    line = '';
+    quip; // the chosen entry from QUIP_LIST
+    line = ''; // the chosen line of text for that picture
 
+    // The choice is made once, when the component is created, so the box does not change while the visitor is booking.
     connectedCallback() {
         const last = lastShown();
         const choices = QUIP_LIST.filter((q) => q.file !== last);
@@ -62,6 +70,7 @@ export default class GatherlyQuip extends LightningElement {
         }
     }
 
+    // URL of the picture inside the static resource.
     get src() {
         return `${QUIPS}/${this.quip.file}.webp`;
     }

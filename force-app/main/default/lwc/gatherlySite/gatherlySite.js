@@ -1,13 +1,43 @@
 /*
- * The whole public Gatherly website is this one component (guests, no login). It is a small single-page app:
- *   - home: title, filter chips (c-gatherly-filters, rules in c-gatherly-filter-rules), event cards (GatherlySiteController.getEvents)
- *   - event page: details, speakers, the did-you-know box and the filling vessel, then the booking steps (details > tickets > review > pay)
- *   - contact page: the enquiry form, checked by Cloudflare Turnstile
- *   - pay links: a VIP guest opens the emailed link and lands on the payment step
- * Every call goes to GatherlySiteController (Apex). The page never touches records directly.
- * Read order here: constants at the top, then connectedCallback, loadEvents/openEvent, the booking steps
- * (startBooking > next > submit > beginPayment > waitForConfirmation), then the pay-link and contact code.
- * Layout is gatherlySite.html, styling is gatherlySite.css plus the shared gatherlyTheme.
+ * gatherlySite: the whole public Gatherly website as one Lightning web component. Guests need no login. It is a small single-page
+ * app: this one component swaps between screens (views), and every call to Salesforce goes to GatherlySiteController (Apex). The page
+ * never reads or writes records directly.
+ *
+ * How it connects
+ *   Template and style: gatherlySite.html (layout) and gatherlySite.css, plus the shared theme c/gatherlyTheme (colours, fonts).
+ *   Child components used in the template:
+ *     c-gatherly-mark     the logo (header and footer)
+ *     c-gatherly-filters  the filter chips on the home page. This file passes in the events and the count of matches and listens
+ *                         for its 'change' event. What each filter means is decided in c/gatherlyFilterRules (applyFilters below).
+ *     c-gatherly-quip     the "Did you know?" box on the event page
+ *     c-gatherly-vessel   the filling vessel on the event page (how full the event is)
+ *     c-gatherly-pass     the ticket card, on the ticket page and on the done page
+ *   Not used here: c-gatherly-seat-map and c-gatherly-event-seat-map. They belong to Salesforce record pages, not the public site.
+ *   Static resources: GatherlyIllustration (home drawing), GatherlyRazorpay (payment window page), GatherlyCaptcha (spam check page).
+ *   Apex methods called (all in GatherlySiteController), by area:
+ *     events         getEvents, getEvent, pulse
+ *     booking        captureLead, alreadyBooked, startCheckout, requestVip, joinInterested
+ *     payment        gatewaySession, paymentStatus, payTest (test gateway only)
+ *     pay links      payInfo, startVipCheckout, requestAgain
+ *     ticket         ticket
+ *     My events      myBookings, sendMyEventsLink, openMyEventsLink
+ *     contact form   captchaSiteKey, submitEnquiry
+ *
+ * Views (the `view` field; each one is a block in gatherlySite.html)
+ *   list      home: headline, filters, event cards. The start screen (goHome).
+ *   detail    one event: facts, speakers, availability, vessel (openEvent).
+ *   book      booking form. Steps 1 Tickets, 2 Details, 3 Review, held in `step` (startBooking, next, submit).
+ *   pay       payment page with the seat-hold countdown (beginPayment): test buttons, or the Razorpay window for a real gateway.
+ *   paylink   pay page opened from an emailed link (?pay=token) or from My events: a VIP approval or a waitlist offer (openPayLink).
+ *   done      end screens: confirmed, request sent, on the waitlist, and special cases chosen by `flash` (afterPayment, handleLinkPay).
+ *   mine      My events: the bookings this device holds secrets for (openMine, openMineLink).
+ *   ticket    one person's ticket, the page a QR code opens (?ticket=token) (openTicket).
+ *   contact   enquiry form with a Cloudflare Turnstile spam check (openContact).
+ * State that works across views: header hide on scroll (navHidden), the floating filter bar (barPast), the live seat-number checks
+ * (pulseTimer), the payment hold countdown (secondsLeft, timer) and the payment window (rzpOpen).
+ *
+ * Read order: constants and helpers, state fields, connectedCallback, loadEvents and openEvent, the booking steps
+ * (startBooking > next > submit > beginPayment > waitForConfirmation > afterPayment), then pay links, My events and the contact form.
  */
 import { LightningElement } from 'lwc';
 import { loadFonts } from 'c/gatherlyFonts';
@@ -36,8 +66,11 @@ import myBookings from '@salesforce/apex/GatherlySiteController.myBookings';
 import sendMyEventsLink from '@salesforce/apex/GatherlySiteController.sendMyEventsLink';
 import openMyEventsLink from '@salesforce/apex/GatherlySiteController.openMyEventsLink';
 
+// Quick checks in the browser, for instant feedback only. The server checks again (GatherlyService.requireDetails and
+// GatherlyService.people), so these are never the only line of defence.
 const EMAIL = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 const PHONE = /^\+?[0-9 ()-]{7,20}$/;
+// Labels of the three booking steps. The current step is the number in `step` (1 Tickets, 2 Details, 3 Review).
 const STEPS = ['Tickets', 'Details', 'Review'];
 // how the booking form words what an email already has for the event (see GatherlyService.alreadyBooked)
 const BOOKED_AS = {
@@ -48,14 +81,23 @@ const BOOKED_AS = {
     Interested: 'is already on the waitlist for this event'
 };
 
+// Header hide-on-scroll (see updateNav). NAV_SLOP is a dead zone: the page must scroll this far in one direction before the header
+// changes state, so trackpad jitter and touch-screen bounce do not make it flicker. HEADER_PX is the header's height (68px) plus its
+// 1px border. gatherlySite.css repeats the number (.hero__stage top, .sheet min-height), so change both places together.
 const NAV_SLOP = 8; // px of scrolling in one direction before the header hides or returns
 const HEADER_PX = 69; // the sticky header's height and border (also in gatherlySite.css)
+// An empty person card for the booking form. `type` is 'individual' or 'company'; company and jobTitle only count for company.
 const blankPerson = () => ({ firstName: '', lastName: '', email: '', phone: '', type: 'individual', company: '', jobTitle: '' });
 
-// My events: this device remembers a secret for each booking made on it. Nothing else is ever kept, and no email address can look bookings up.
+// Live seat numbers on the event page (see startPulse): how often to check, and when to give up on a tab left open.
 const PULSE_MS = 20000; // the event page asks for fresh seat numbers this often while it is open
 const PULSE_MAX_MS = 15 * 60 * 1000; // a tab left open stops asking after this long; tapping the vessel starts it again
+// My events without a login. Guests have no account, so each booking gets a secret (its manage token, 32 characters) from the
+// server, and this browser keeps only that secret in localStorage. The My events page sends the secrets to the server and gets the
+// bookings back. There is no lookup by email address, so typing someone else's email shows nothing. On a new device the guest asks
+// for a one-time emailed link instead (sendMineLink, openMineLink). Nothing else is stored, and only the newest 30 secrets are kept.
 const DEVICE_KEY = 'gatherly.mine';
+// Reads the saved secrets. Anything that is not a 32-character string is ignored, so a damaged entry cannot break the page.
 const readDevice = () => {
     try {
         const list = JSON.parse(window.localStorage.getItem(DEVICE_KEY));
@@ -64,6 +106,7 @@ const readDevice = () => {
         return [];
     }
 };
+// Saves the secrets (newest 30 only).
 const writeDevice = (list) => {
     try {
         window.localStorage.setItem(DEVICE_KEY, JSON.stringify(list.slice(-30)));
@@ -72,6 +115,7 @@ const writeDevice = (list) => {
     }
 };
 
+// Every date and time on the site is shown in India time (IST), whatever time zone the visitor is in. The page labels times 'IST'.
 const fmt = (opts) => new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', ...opts });
 const longDate = fmt({ weekday: 'long', day: 'numeric', month: 'long' });
 const timeFmt = fmt({ hour: 'numeric', minute: '2-digit' });
@@ -108,11 +152,15 @@ const fillWords = (share, full) => {
     return 'Plenty of room';
 };
 
+// The event type's colour name (Green, Orange, Lime, Ice, Mint) as a lower-case key into GRADIENT, LIQUID and the .type-line--* classes.
 const colorKey = (e) => (e.typeColor || 'Green').toLowerCase();
 const money = (n) => '\u20B9' + new Intl.NumberFormat('en-IN', { maximumFractionDigits: 2 }).format(n || 0);
+// Apex errors reach the page as e.body.message. The controller turns its own exceptions into readable text (GatherlySiteController.toAura).
 const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong. Please try again.';
 
 export default class GatherlySite extends LightningElement {
+    // ---------------------------------------------------------- state
+    // `view` decides which block of gatherlySite.html is shown. The other fields belong to one view each; the comments say which.
     view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | done
     loading = true;
     error;
@@ -121,6 +169,7 @@ export default class GatherlySite extends LightningElement {
     heroArt = HERO_ART;
     activeFilters = []; // set by the filter bar (c-gatherly-filters)
 
+    // event page and booking form (views detail and book)
     event;
     step = 1;
     guest = blankPerson(); // the booker, person 1
@@ -133,6 +182,8 @@ export default class GatherlySite extends LightningElement {
     _result;
     doneTicket; // the booker's own ticket, shown on the done page once the booking is Confirmed
 
+    // `result` is what the server returned for a finished booking, request or waitlist join (reference, status, ticket numbers, tokens).
+    // Setting it also loads the booker's ticket for the done page when the booking is already Confirmed.
     get result() {
         return this._result;
     }
@@ -144,6 +195,7 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /** Fetches the booker's own ticket (GatherlySiteController.ticket) so the done page can show the ticket card straight away. */
     async loadDoneTicket(token) {
         try {
             const t = await ticketInfo({ token });
@@ -152,6 +204,7 @@ export default class GatherlySite extends LightningElement {
             // the page then shows the success banner and the email note, without the card
         }
     }
+    // payment and pay link (views pay, paylink and done)
     checkout; // an open payment: { session, result }
     link; // the VIP pay-link page: { token, info }
     flash; // 'gone' | 'refund' | 'again' | undefined: special end screens
@@ -161,32 +214,45 @@ export default class GatherlySite extends LightningElement {
     pulsing = false;
     mineRows = []; // My events: the bookings this device holds secrets for
     mineEmail = ''; // which address's bookings are showing
+    // header and filter bar behaviour while scrolling (see updateNav and updateBarDock)
     navHidden = false; // the header has slid out of view (scrolling down)
     navAnchor = 0; // where the scroll last changed direction
     barPast = false; // home page: the filter bar has scrolled up under the header
     barSlotHeight = 0;
+    // booking form, step 3: the notice about emails that already have something for this event
     bookedBefore = []; // booking form: emails that already have something for this event
     checking = false; // booking form: looking that up
+    // My events: loading state, the bad-link notice and the "email me a link" form
     mineLoading = false;
     mineBadLink = false;
     mineAsk = '';
     mineAskError;
     mineAsked = false;
     mineAsking = false;
+    // payment page: seconds left of the seat hold (timer redraws it every second)
     secondsLeft = 0;
     timer;
+    // contact form (view contact) and its spam check
     enq = { firstName: '', lastName: '', email: '', phone: '', company: '', message: '', eventId: '', website: '' };
     enqErrors = {};
     enqSent = false;
     enqError;
     captchaToken = '';
+    // real gateway: the full-screen payment window (an iframe) and what it reported
     rzpOpen = false;
     rzpSrc = RAZORPAY_PAGE;
     rzpSession;
     rzpFailReason = '';
+    // Cloudflare Turnstile frame (see startCaptcha)
     captchaSrc;
     captchaOpen = false; // true only while Cloudflare is not sure and needs a click
 
+    /**
+     * Runs when the component is added to the page. The URL decides the first screen: ?pay=<token> (VIP approval or waitlist offer
+     * email), ?ticket=<token> (QR code or ticket email) and ?mine=<token> (My events email) each open their own page and skip the event
+     * list. Otherwise the event list loads, and ?event=<id> then opens that event. The scroll listener is on window because the whole
+     * page scrolls, not an inner box; disconnectedCallback removes it again.
+     */
     connectedCallback() {
         window.addEventListener('scroll', this.onPageScroll, { passive: true });
         loadFonts(this);
@@ -222,17 +288,26 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    // ---------------------------------------------------------- hero and header scroll behaviour
+
     /** After every render: the home page may have just opened with the page already scrolled (back from an event), so check the bar. */
     renderedCallback() {
         this.updateBarDock();
     }
 
+    // The window scroll listener. An arrow property (not a method) so that the very same function can be removed in disconnectedCallback.
+    // Only fields the template reads (navHidden, barPast) cause a re-render, so most scroll events cost almost nothing.
     onPageScroll = () => {
         this.updateNav();
         this.updateBarDock();
     };
 
-    /** The header slides away while scrolling down and returns as soon as the visitor scrolls up (or is near the top). */
+    /**
+     * The header slides away while scrolling down and returns as soon as the visitor scrolls up (or is near the top).
+     * navAnchor is the scroll position where the direction last changed. The header only flips once the page has moved more than
+     * NAV_SLOP px past that anchor, and the anchor then moves to the current position. Within HEADER_PX of the top it is always shown.
+     * The sliding itself is CSS (.masthead--hidden in gatherlySite.css).
+     */
     updateNav() {
         const y = window.scrollY;
         if (y < HEADER_PX) {
@@ -253,7 +328,11 @@ export default class GatherlySite extends LightningElement {
 
     /**
      * Home page filter bar: at the top it is part of the hero. Once it has scrolled up under the header it is fixed to the bottom of the
-     * screen instead. Its slot in the hero keeps the bar's height, so nothing jumps, and scrolling back up puts it back in place.
+     * screen instead (class is-docked in gatherlySite.css). A fixed box leaves the page flow, so the hero's slot (.hero__bar) is given the
+     * bar's measured height (barSlotHeight) and nothing below it jumps. Scrolling back up puts the bar back in its slot.
+     * Runs on every scroll and after every render, because the page can open already scrolled (for example when returning from an
+     * event). The height is measured only while the bar is still in the slot: once it is fixed, the slot is empty. It returns early
+     * when nothing changed, so scrolling does not cause re-renders.
      */
     updateBarDock = () => {
         const slot = this.template.querySelector('.hero__bar');
@@ -263,6 +342,7 @@ export default class GatherlySite extends LightningElement {
         this.barPast = past;
     };
 
+    // barClass and barSlotStyle apply the docked look and the placeholder height in the template. The bar only docks on the home page.
     get barDocked() {
         return this.isList && this.barPast;
     }
@@ -273,6 +353,9 @@ export default class GatherlySite extends LightningElement {
         return this.barDocked ? `min-height: ${this.barSlotHeight}px` : '';
     }
 
+    // ---------------------------------------------------------- clean-up and the spam check frame
+
+    /** Runs when the component is removed: stops the timers and window listeners so nothing keeps running after the page is gone. */
     disconnectedCallback() {
         window.removeEventListener('scroll', this.onPageScroll);
         clearInterval(this.timer);
@@ -281,7 +364,10 @@ export default class GatherlySite extends LightningElement {
         window.removeEventListener('message', this.onRzpMessage);
     }
 
-    /** The check runs in its own frame (Cloudflare's script cannot run inside the site's sandbox) and reports back by message. */
+    /**
+     * The check runs in its own frame (Cloudflare's script cannot run inside the site's sandbox) and reports back by message.
+     * Only messages from our own origin that are marked source 'gatherly-captcha' are accepted.
+     */
     onCaptchaMessage = (evt) => {
         const d = evt.data;
         if (!d || d.source !== 'gatherly-captcha' || evt.origin !== window.location.origin) return;
@@ -289,8 +375,9 @@ export default class GatherlySite extends LightningElement {
         if (typeof d.open === 'boolean') this.captchaOpen = d.open;
     };
 
-    // ------------------------------------------------------------ data
+    // ------------------------------------------------------------ data loading (event list, one event, live seat numbers)
 
+    /** Loads the event list for the home page (getEvents). Runs at start and on every return home, so seat counts are fresh. */
     async loadEvents() {
         this.loading = true;
         this.error = undefined;
@@ -316,6 +403,10 @@ export default class GatherlySite extends LightningElement {
         });
     }
 
+    /**
+     * Picks an event's pictures: a tall one (poster) and a wide one (banner), falling back to whichever exists. The CSS shows the poster
+     * on wide cards, and the banner on stacked cards and on the event page cover (.art--poster and .art--banner).
+     */
     pictures(e) {
         const urls = e.imageUrls || [];
         const poster = urls.find((u) => this.shapes[u] === 'tall');
@@ -324,6 +415,7 @@ export default class GatherlySite extends LightningElement {
         return { poster: poster || any, banner: banner || any, has: Boolean(any) };
     }
 
+    /** Opens the event page (view detail). Used by every "open this event" button (handleOpen) and by the ?event= link. */
     async openEvent(id) {
         this.loading = true;
         this.error = undefined;
@@ -360,6 +452,7 @@ export default class GatherlySite extends LightningElement {
         }, PULSE_MS);
     }
 
+    /** One live check (pulse). Skipped while the previous one is still running; the answer is dropped if the guest has already moved to another page or event. */
     async refreshPulse() {
         const eventId = this.event?.id;
         if (!eventId || this.pulsing) return;
@@ -380,7 +473,7 @@ export default class GatherlySite extends LightningElement {
         this.startPulse(); // checks now, and restarts the 20 second checks if they had stopped
     }
 
-    // ------------------------------------------------------------ views
+    // ------------------------------------------------------------ views: which screen is showing (getters the template reads)
 
     get isList() {
         return this.view === 'list';
@@ -407,6 +500,7 @@ export default class GatherlySite extends LightningElement {
     get isMine() {
         return this.view === 'mine';
     }
+    // Header highlight: Events stays on for every page except Contact and My events.
     get eventsNavClass() {
         return `nav-link${this.view === 'contact' || this.view === 'mine' ? '' : ' nav-link--on'}`;
     }
@@ -429,6 +523,8 @@ export default class GatherlySite extends LightningElement {
         return this.view === 'paylink';
     }
 
+    // ---------------------------------------------------------- home page: filters, event cards, navigation
+
     // the events that pass the filter bar (all of them while no filter is set)
     get matching() {
         return applyFilters(this.events, this.activeFilters);
@@ -447,7 +543,10 @@ export default class GatherlySite extends LightningElement {
         return this.events.length > 0;
     }
 
-    /** Nav buttons: scroll to a block on the home page (going home first if we are elsewhere). */
+    /**
+     * The header's "Let's Gather" button: scrolls to the events sheet (the block marked data-section="events"). From another page it goes
+     * home first and waits 150 ms for the home page to render, because the target does not exist until then.
+     */
     jump(evt) {
         const id = evt.currentTarget.dataset.to;
         if (this.view !== 'list') this.goHome();
@@ -458,6 +557,10 @@ export default class GatherlySite extends LightningElement {
         }, 150);
     }
 
+    /**
+     * Adds everything the template needs to one event: formatted dates, vessel shares, texts, class names and picture styles. Used for the
+     * list rows (rows), the open event (ev) and "also coming up". `i` staggers the entrance animation of the cards (rowStyle).
+     */
     decorate(e, i = 0) {
         const start = new Date(e.startsAt);
         const fill = e.capacity ? Math.round((100 * e.seatsFilled) / e.capacity) : 0;
@@ -504,6 +607,7 @@ export default class GatherlySite extends LightningElement {
         };
     }
 
+    /** The filter bar's `change` event: detail is the list of active filters. `matching`, `rows` and the count follow from it. */
     handleFilters(evt) {
         this.activeFilters = evt.detail;
     }
@@ -512,14 +616,17 @@ export default class GatherlySite extends LightningElement {
         const sheet = this.template.querySelector('.sheet');
         if (sheet) sheet.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
+    /** The "Clear filters" button of the empty list: asks the filter bar (its public clear method) to reset itself. */
     clearFilters() {
         this.template.querySelector('c-gatherly-filters').clear();
     }
 
+    /** Any button that carries data-id (cards, "also coming up", My events, the done page) opens that event. */
     handleOpen(evt) {
         this.openEvent(evt.currentTarget.dataset.id);
     }
 
+    /** Header "Contact": shows the contact form fresh. It makes sure the events are loaded, for its "Interested in" list. */
     async openContact() {
         clearInterval(this.timer);
         this.flash = undefined;
@@ -533,6 +640,7 @@ export default class GatherlySite extends LightningElement {
         this.scrollTop();
     }
 
+    /** Logo, "Events" and "See all events": back to the home page. Drops any pay link, end screen and open event, and reloads the list. */
     goHome() {
         clearInterval(this.timer);
         this.flash = undefined;
@@ -544,12 +652,14 @@ export default class GatherlySite extends LightningElement {
         this.scrollTop();
     }
 
-    // ------------------------------------------------------------ detail
+    // ------------------------------------------------------------ detail (the event page)
 
+    // The open event with all display fields added (see decorate). An empty object when no event is open, so the template can read ev.* safely.
     get ev() {
         return this.event ? this.decorate(this.event) : {};
     }
 
+    // Up to three other events for the "Also coming up" strip.
     get otherEvents() {
         return this.events
             .filter((e) => this.event && e.id !== this.event.id)
@@ -622,6 +732,7 @@ export default class GatherlySite extends LightningElement {
         return "Sold out, not over. We'll add you to the waitlist and email you if a seat frees up.";
     }
 
+    /** The event page's main button: opens the booking form on step 1. The booker's details already typed are kept, so going back and forth loses nothing. */
     startBooking() {
         this.view = 'book';
         this.step = 1;
@@ -638,8 +749,9 @@ export default class GatherlySite extends LightningElement {
         this.scrollTop();
     }
 
-    // ------------------------------------------------------------ form
+    // ------------------------------------------------------------ booking form and validation (steps 1 Tickets, 2 Details, 3 Review)
 
+    // Feeds the progress list at the top of the form: each step is done, now or todo.
     get stepItems() {
         return STEPS.map((label, i) => {
             const n = i + 1;
@@ -657,11 +769,13 @@ export default class GatherlySite extends LightningElement {
         return this.step === 3;
     }
 
+    // Person 0 is the booker (this.guest); person i is others[i - 1].
     setPerson(i, patch) {
         if (i === 0) this.guest = { ...this.guest, ...patch };
         else this.others = this.others.map((p, k) => (k === i - 1 ? { ...p, ...patch } : p));
     }
 
+    // One handler for every text field: data-index says which person, `name` says which field. Typing clears that field's error.
     handlePersonInput(evt) {
         const i = Number(evt.target.dataset.index);
         const field = evt.target.name;
@@ -669,12 +783,16 @@ export default class GatherlySite extends LightningElement {
         if (this.fieldErrors[`${i}.${field}`]) this.fieldErrors = { ...this.fieldErrors, [`${i}.${field}`]: undefined };
     }
 
+    // The Individual / Company switch. Choosing Individual blanks company and job title, so they cannot be sent by mistake.
     handleType(evt) {
         const { index, type } = evt.currentTarget.dataset;
         this.setPerson(Number(index), type === 'company' ? { type } : { type, company: '', jobTitle: '' });
     }
 
-    /** One card per ticket: the booker first, then everyone else. Only the booker's email and phone are required. */
+    /**
+     * One card per ticket: the booker first, then everyone else. Every person needs a name and an email; only the booker needs a phone.
+     * Autocomplete hints are given to the booker's card only, so the browser does not offer the booker's saved details for other people.
+     */
     get people() {
         const all = [this.guest, ...this.others];
         return all.map((p, i) => {
@@ -702,6 +820,10 @@ export default class GatherlySite extends LightningElement {
         });
     }
 
+    /**
+     * Step 2 "Continue": checks every person's card and fills fieldErrors. An email repeated inside one booking is rejected, because each
+     * person gets their own Lead and ticket and an email is how they are found. The server repeats the important checks.
+     */
     validateDetails() {
         const errors = {};
         const seen = new Set();
@@ -738,6 +860,7 @@ export default class GatherlySite extends LightningElement {
         return { ...tidy(this.guest), others: this.others.map(tidy) };
     }
 
+    // Keeps `others` at seatCount - 1 cards. Fewer tickets drop cards from the end and more tickets add blank ones, so typed details survive.
     syncOthers() {
         const n = Math.max(0, this.seatCount - 1);
         const kept = this.others.slice(0, n);
@@ -818,6 +941,11 @@ export default class GatherlySite extends LightningElement {
         return `${this.guest.firstName} ${this.guest.lastName}`.trim();
     }
 
+    /**
+     * "Continue" on steps 1 and 2. Leaving step 2 validates the cards, then saves a Lead for every person (captureLead): from here on
+     * they are a Lead for this event whether or not they ever pay. That call is fire and forget: if it fails the booking still works,
+     * because startCheckout creates the Leads again. Then the already-booked check runs. `checking` stops a second click meanwhile.
+     */
     async next() {
         if (this.checking) return;
         this.formError = undefined;
@@ -833,7 +961,11 @@ export default class GatherlySite extends LightningElement {
         this.scrollTop();
     }
 
-    /** Who on this form already has a booking, request or waitlist place for this event. Only a heads-up: any failure just means no notice. */
+    /**
+     * Who on this form already has a booking, request or waitlist place for this event (alreadyBooked). The answer maps each lower-case
+     * email to an Opportunity stage, worded by BOOKED_AS. It is only a heads-up on step 3, never a block (booking again for a colleague
+     * is legitimate), so any failure just means no notice.
+     */
     async findExistingBookings() {
         const people = [this.guest, ...this.others];
         try {
@@ -859,6 +991,11 @@ export default class GatherlySite extends LightningElement {
         this.step -= 1;
     }
 
+    /**
+     * The last button of step 3. Which Apex call it makes depends on `mode` (see the getter): BOOK calls startCheckout, and state 'PAY' means
+     * a payment is needed so the pay view opens (a free event comes back confirmed and goes straight to done); REQUEST calls requestVip;
+     * INTEREST calls joinInterested. The booking secret is remembered on this device (remember) so it shows under My events.
+     */
     async submit() {
         this.submitting = true;
         this.formError = undefined;
@@ -937,12 +1074,17 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /** After a failed send: forgets the used token and asks the frame (postMessage) for a fresh one, because a Turnstile token works only once. */
     resetCaptcha() {
         this.captchaToken = '';
         const frame = this.template.querySelector('.captcha');
         if (frame && frame.contentWindow) frame.contentWindow.postMessage({ reset: true }, '*');
     }
 
+    /**
+     * "Send message" on the contact form. Checks name and email here, waits for the spam-check token, then calls submitEnquiry, which
+     * creates a Lead. `website` is a honeypot (a hidden input, class .hp): people never see it, bots fill it, and the server drops those.
+     */
     async submitEnq() {
         this.enqError = undefined;
         const g = this.enq;
@@ -976,8 +1118,13 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
-    // ------------------------------------------------------------ pay
+    // ------------------------------------------------------------ checkout and payment
 
+    /**
+     * Opens the payment page for an open checkout `co` (from startCheckout or startVipCheckout): co.session has the reference, amount and
+     * hold end (expiresAt), co.result the reference and seats. The countdown is only a display; the server frees the seats when the hold
+     * ends (7 minutes by default, set in Gatherly_Settings).
+     */
     beginPayment(co) {
         this.checkout = co;
         this.formError = undefined;
@@ -1014,6 +1161,7 @@ export default class GatherlySite extends LightningElement {
         return this.submitting ? 'Processing...' : `Pay ${this.payAmount}`;
     }
 
+    // The two buttons of the test payment screen (test gateway only): pay, or make the payment fail on purpose.
     async handlePay() {
         await this.finishPayment(true);
     }
@@ -1021,11 +1169,16 @@ export default class GatherlySite extends LightningElement {
         await this.finishPayment(false);
     }
 
+    // session.mode is FAKE for the built-in test gateway. Any other value is a real gateway (Razorpay), which uses the payment window.
     get isFakePay() {
         return this.checkout?.session?.mode === 'FAKE';
     }
 
-    /** A real gateway: create its order, then open its payment window in a full-screen frame (it cannot run inside the site's sandbox). */
+    /**
+     * "Pay" with a real gateway: asks the server to create the gateway order (gatewaySession), then opens the payment window in a
+     * full-screen frame. The window is a static resource page (GatherlyRazorpay) on our own origin, because Razorpay's script cannot run
+     * inside the site's sandbox. The page and this component talk by postMessage (see onRzpMessage).
+     */
     async handleGatewayPay() {
         this.submitting = true;
         this.formError = undefined;
@@ -1041,6 +1194,13 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /**
+     * Messages from the payment window. Only messages from our own origin marked source 'gatherly-razorpay' are accepted.
+     *   ready:             the window has loaded; answer with the gateway session so it can open Razorpay's checkout
+     *   paid:              Razorpay reported success inside the browser. This is not trusted: close the window and wait for the server
+     *   failed:            remember the reason, to show it if the guest then closes the window
+     *   dismissed / error: the guest closed the window or it broke; close it and show a message (the tickets stay held until the hold ends)
+     */
     onRzpMessage = async (evt) => {
         const d = evt.data;
         if (!d || d.source !== 'gatherly-razorpay' || evt.origin !== window.location.origin) return;
@@ -1059,8 +1219,10 @@ export default class GatherlySite extends LightningElement {
     };
 
     /**
-     * The payment window said "paid", but the browser's word confirms nothing: Razorpay's signed webhook does. Ask the server every
-     * 2 seconds (up to a minute) until the booking is confirmed.
+     * The payment window said "paid", but the browser's word confirms nothing: Razorpay's signed webhook does (GatherlyRazorpayWebhook
+     * confirms the booking on the server). Ask the server (paymentStatus) every 2 seconds, up to 30 times (a minute), until the booking is
+     * Confirmed, or NeedsRefund when the money arrived after the seats were lost. Any other status, even Expired (the hold may have
+     * lapsed while the webhook is on its way), only means "not yet". After a minute the guest is told not to pay again.
      */
     async waitForConfirmation() {
         this.submitting = true;
@@ -1088,6 +1250,7 @@ export default class GatherlySite extends LightningElement {
         window.removeEventListener('message', this.onRzpMessage);
     }
 
+    /** Test gateway only: tells the server the test payment succeeded or failed (payTest) and shows the outcome. */
     async finishPayment(success) {
         this.submitting = true;
         this.formError = undefined;
@@ -1100,6 +1263,11 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /**
+     * The one place where every payment ends. Confirmed: the done page. NeedsRefund: the done page with the refund notice (the money
+     * arrived after the seats were gone). Anything else means the payment failed or was cancelled and the seats are free again, so the
+     * guest goes back to the form (or to the pay link) with the event reloaded to show the real seat count.
+     */
     async afterPayment(res) {
         {
             clearInterval(this.timer);
@@ -1130,6 +1298,10 @@ export default class GatherlySite extends LightningElement {
 
     ticket; // undefined while it loads
 
+    /**
+     * Opens the ticket page: from ?ticket=<token> (QR code, ticket email) or an "Open ticket" button in My events. The server answers
+     * state VALID, VOID (booking cancelled or expired) or INVALID. Any error is shown as INVALID, so a bad link never reveals anything.
+     */
     async openTicket(token) {
         this.view = 'ticket';
         try {
@@ -1155,8 +1327,12 @@ export default class GatherlySite extends LightningElement {
         return this.ticket?.state === 'INVALID';
     }
 
-    // ------------------------------------------------------------ VIP pay link
+    // ------------------------------------------------------------ VIP and waitlist pay link
 
+    /**
+     * Opens the pay page for ?pay=<token> (the link in a VIP approval or waitlist offer email) or "Pay now" in My events. payInfo returns
+     * state READY, PAID, EXPIRED or INVALID, and isOffer tells a waitlist offer from an approved VIP request. The guest is greeted by name.
+     */
     async openPayLink(token) {
         this.loading = true;
         try {
@@ -1210,6 +1386,11 @@ export default class GatherlySite extends LightningElement {
         return this.linkInfo.payBy ? `${longDate.format(new Date(this.linkInfo.payBy))}, ${timeFmt.format(new Date(this.linkInfo.payBy))}` : '';
     }
 
+    /**
+     * "Pay for my ticket" on a pay link. The server tries to hold the seats now (startVipCheckout): PAY opens the payment page,
+     * CONFIRMED means it was already paid, GONE means someone paid first (the guest keeps their place on the waitlist), and any other
+     * state reloads the link page to show what changed.
+     */
     async handleLinkPay() {
         this.submitting = true;
         this.formError = undefined;
@@ -1234,6 +1415,7 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    /** An expired offer or approval: "Back on the waitlist" or "Request again" (requestAgain), then the matching end screen. */
     async handleRequestAgain() {
         this.submitting = true;
         try {
@@ -1247,15 +1429,19 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
-    // ------------------------------------------------------------ my events
+    // ------------------------------------------------------------ my events (no login: the bookings this device holds secrets for)
 
-    /** This device keeps the secret of a booking made on it (never the booking itself). */
+    /**
+     * Called after a booking is made (submit): saves its manage token on this device, with the email it was made with, so the booking
+     * shows under My events. The token is a secret handed out by the server; it is the only thing kept here.
+     */
     remember(res) {
         if (!res?.manageToken) return;
         const email = (this.guest.email || '').trim().toLowerCase();
         writeDevice([...readDevice().filter((x) => x.t !== res.manageToken), { t: res.manageToken, e: email }]);
     }
 
+    /** Header "My events" (and the link on the done page): shows the page and loads the bookings for the secrets held on this device. */
     async openMine() {
         clearInterval(this.timer);
         this.flash = undefined;
@@ -1268,7 +1454,10 @@ export default class GatherlySite extends LightningElement {
         await this.loadMine();
     }
 
-    /** Asks for exactly the bookings this device holds secrets for; secrets nobody recognises are dropped. */
+    /**
+     * Asks for exactly the bookings this device holds secrets for; secrets nobody recognises are dropped. Whatever comes back is written
+     * to storage again, so storage only ever holds secrets the server still knows.
+     */
     async loadMine() {
         const held = readDevice();
         this.mineLoading = true;
@@ -1283,13 +1472,17 @@ export default class GatherlySite extends LightningElement {
         }
     }
 
+    // Stores the bookings and keeps the selected "made with" email valid (it falls back to the first address).
     takeMine(bookings) {
         this.mineRows = bookings || [];
         const emails = this.mineEmails;
         if (!emails.includes(this.mineEmail)) this.mineEmail = emails[0] || '';
     }
 
-    /** The one-time link from the email: this device then holds the secrets of that address's bookings. */
+    /**
+     * Opens My events from ?mine=<token>, the one-time link in the "On a new device?" email: this device then holds the secrets of that
+     * address's bookings, and loadMine reads them all. A used or expired link shows a notice instead.
+     */
     async openMineLink(token) {
         this.view = 'mine';
         this.mineLoading = true;
@@ -1327,6 +1520,11 @@ export default class GatherlySite extends LightningElement {
         this.mineEmail = evt.target.value;
     }
 
+    /**
+     * Turns one booking from the server into the card the template shows. b.status is CONFIRMED, OFFER (waitlist offer), APPROVED (VIP
+     * approved, not paid), HOLD (payment in progress), WAITLIST, REQUESTED, REJECTED, or anything else (expired). The status sets the
+     * label, the colour (tone) and the detail line, and the buttons: Pay now when there is a pay token, Open ticket per person.
+     */
     mineCard(b) {
         const when = `${longDate.format(new Date(b.eventStart))}, ${timeFmt.format(new Date(b.eventStart))}`;
         const by = b.deadline ? `${longDate.format(new Date(b.deadline))}, ${timeFmt.format(new Date(b.deadline))}` : '';
@@ -1384,6 +1582,7 @@ export default class GatherlySite extends LightningElement {
         card.hasTicket = Boolean(b.ticketToken) && !card.showPeople;
         return card;
     }
+    // The bookings of the selected email address, split into upcoming and past by the server's eventOver flag.
     get mineShown() {
         return this.mineRows.filter((b) => (b.guestEmail || '').toLowerCase() === this.mineEmail);
     }
@@ -1400,6 +1599,7 @@ export default class GatherlySite extends LightningElement {
         return this.minePast.length > 0;
     }
 
+    // "Pay now" reuses the pay link page and "Open ticket" reuses the ticket page; both are opened with the secret in data-token.
     handleMinePay(evt) {
         this.openPayLink(evt.currentTarget.dataset.token);
     }
@@ -1429,14 +1629,17 @@ export default class GatherlySite extends LightningElement {
         this.mineAsking = false;
         this.mineAsked = true;
     }
+    /** "Forget this device": clears the saved secrets and the list on screen. Nothing is cancelled; an emailed link brings the bookings back. */
     forgetDevice() {
         writeDevice([]);
         this.mineRows = [];
         this.mineEmail = '';
     }
 
-    // ------------------------------------------------------------ done
+    // ------------------------------------------------------------ done (end screens)
 
+    // Which end screen shows: a booking outcome comes from result.status (Confirmed, Requested, Interested), and special cases set
+    // `flash` ('gone', 'refund', 'again', 'rejoined'). Each getter below matches one block of the DONE section in gatherlySite.html.
     get doneConfirmed() {
         return !this.flash && this.result?.status === 'Confirmed';
     }
@@ -1462,6 +1665,7 @@ export default class GatherlySite extends LightningElement {
         return this.result?.status === 'Interested';
     }
 
+    /** Used after every screen change. Waits one frame so the new screen is drawn first, then scrolls smoothly to the top. */
     scrollTop() {
         // eslint-disable-next-line @lwc/lwc/no-async-operation
         requestAnimationFrame(() => window.scrollTo({ top: 0, behavior: 'smooth' }));

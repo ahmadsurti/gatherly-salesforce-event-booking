@@ -6,6 +6,9 @@
  * in a Queueable.
  * Limit: if you pick the loser's value as the winner's main value in the merge screen, the winner's old value
  * is gone before anything can see it. Keep the record whose email/phone you want as the master.
+ *
+ * Who calls it: GatherlyLeadMergeTrigger, GatherlyContactMergeTrigger and GatherlyAccountMergeTrigger (after delete). The Event
+ * Organizer merges duplicates by hand from the Potential Duplicates panel. GatherlyMergeTest covers it.
  */
 public with sharing class GatherlyMergeHandler {
     // main field on the record => where its losing values are kept

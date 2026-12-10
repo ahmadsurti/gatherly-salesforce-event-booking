@@ -1,4 +1,8 @@
-/** Seat map for internal record pages: a Venue shows its layout, an Event shows who sits where. */
+/**
+ * Seat map for internal record pages: a Venue shows its layout, an Event shows who sits where.
+ * Who calls it: the gatherlyEventSeatMap component on the Venue and Event record pages (getSeatMap), which draws it with the
+ * gatherlySeatMap component. It returns a GatherlyEventView; for an event it also fills seatOwners (seat -> reference and name).
+ */
 public with sharing class GatherlySeatMapController {
     @AuraEnabled(cacheable=false)
     public static GatherlyEventView getSeatMap(Id recordId) {

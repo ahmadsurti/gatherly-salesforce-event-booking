@@ -1,5 +1,29 @@
 <template>
+    <!--
+        gatherlySite.html: the layout of the whole public Gatherly site. gatherlySite.js decides which block is shown (its view field)
+        and supplies every value and click handler used here. gatherlySite.css styles it.
+
+        Structure, top to bottom
+          header      sticky navigation; it slides out of view while the visitor scrolls down
+          main        one block per view, and only one of them is rendered at a time:
+                        isList      home: headline, filter bar, drawing, events sheet
+                        isDetail    event page: facts, availability panel, did-you-know box and vessel, other events
+                        isBook      booking form: step 1 tickets, step 2 details, step 3 review
+                        isContact   contact form
+                        isPay       payment page (test buttons, or the real payment window)
+                        isPayLink   pay page for an emailed VIP approval or waitlist offer
+                        isMine      My events
+                        isTicket    ticket page (what a QR code opens)
+                        isDone      end screens after a booking, a request or a payment
+          footer
+          spam check frame (Cloudflare Turnstile), outside main
+
+        Child components: c-gatherly-mark (logo), c-gatherly-filters (filter bar), c-gatherly-quip (did-you-know box),
+        c-gatherly-vessel (how full the event is), c-gatherly-pass (ticket card).
+    -->
     <div class={pageClass}>
+        <!-- Header: logo, the three pages (Events, My events, Contact) and the lime Let's Gather button, which scrolls to the events (jump in the js).
+             aria-current marks the open page. The button is hidden on narrow phones, where only the three pages remain. -->
         <header class={mastClass}>
             <div class="wrap masthead__inner">
                 <button class="brand" onclick={goHome} aria-label="Gatherly, all events">
@@ -16,20 +40,24 @@
             </div>
         </header>
 
+        <!-- Main: exactly one view block below is rendered at a time. -->
         <main class="wrap main">
+            <!-- A load error from any view (the error field). -->
             <template lwc:if={error}>
                 <p class="alert" role="alert">{error}</p>
             </template>
 
             <!-- ============ LIST ============ -->
             <template lwc:if={isList}>
+                <!-- Hero: the headline. The G is an inline svg (the cursive G from the brand folder); the rest of the line is text. -->
                 <section class="hero">
                     <h1 class="hero__title" aria-label="Sooo..... you wanna gatherrr">
                         <span aria-hidden="true">Sooo..... you wanna <span class="gword"><svg class="gword__g" viewBox="10.6 42.6 229 271.5" fill="none"><path fill-rule="evenodd" d="M 138.99,226.60 C 155.00,224.00 174.00,217.50 189.96,205.84 C 195.86,200.91 201.08,195.24 206.56,189.88 C 208.67,187.81 211.51,184.60 214.79,184.92 C 219.72,185.42 219.15,193.36 219.16,196.84 C 219.17,202.23 219.02,207.63 219.21,213.02 C 219.29,215.49 219.46,218.48 221.51,220.19 C 223.76,222.06 227.21,221.83 229.96,221.86 C 229.96,197.88 230.19,173.89 229.91,149.91 C 205.94,149.91 181.96,149.70 158.00,149.97 C 160.30,153.03 162.86,157.26 166.23,159.21 C 170.14,161.45 180.08,160.68 184.83,160.72 C 188.14,160.76 194.82,160.65 194.97,165.36 C 195.05,168.10 192.74,170.44 190.99,172.28 C 186.79,176.69 182.45,181.07 177.98,185.21 C 169.98,192.61 154.50,203.80 140.41,208.04 C 142.12,185.09 143.98,162.16 145.97,139.23 C 146.94,128.04 147.89,116.84 148.97,105.66 C 150.63,88.59 152.72,71.56 154.47,54.50 C 150.77,54.50 147.06,54.50 143.36,54.50 C 143.10,55.70 142.84,56.89 142.37,58.03 C 141.20,60.82 138.75,62.86 135.63,62.82 C 132.80,62.79 130.48,61.12 128.17,59.70 C 125.85,58.27 123.42,57.07 120.89,56.09 C 112.45,52.83 103.26,52.08 94.32,53.04 C 87.75,53.75 81.29,55.36 75.10,57.67 C 70.54,59.37 66.13,61.45 61.90,63.84 C 41.19,75.54 21.87,96.83 20.75,121.68 C 20.52,126.85 21.07,132.06 22.55,137.03 C 23.75,141.07 25.56,144.93 27.92,148.43 C 29.88,151.36 32.23,154.02 34.87,156.36 C 38.73,159.78 43.21,162.46 47.99,164.38 C 63.01,170.42 80.00,168.53 94.66,162.36 C 100.41,159.94 105.86,156.87 110.96,153.28 C 112.40,152.27 113.81,151.22 115.19,150.14 C 116.86,148.83 118.48,147.34 120.46,146.50 C 124.02,144.99 128.00,146.16 129.64,149.80 C 130.98,152.80 130.41,156.41 130.15,159.58 C 129.68,165.36 129.22,171.14 128.77,176.92 C 128.08,185.77 127.36,194.62 126.73,203.48 C 126.56,205.85 126.43,208.23 126.23,210.59 C 126.09,212.27 125.95,214.08 125.04,215.54 C 123.98,217.22 122.02,218.11 120.27,218.90 C 116.82,220.44 113.22,221.72 109.56,222.70 C 106.40,223.55 103.17,224.09 99.94,224.67 C 95.80,225.41 91.65,226.13 87.51,226.85 C 79.22,228.30 70.96,230.05 62.60,231.05 C 55.51,231.90 47.29,232.53 40.91,235.91 C 32.14,240.55 26.11,251.99 26.18,261.79 C 26.21,264.52 26.75,267.20 27.73,269.75 C 29.69,274.88 32.96,279.51 36.57,283.61 C 39.07,286.45 41.82,289.08 44.83,291.38 C 53.32,297.83 64.39,302.25 74.96,303.56 C 79.90,304.18 84.91,304.15 89.85,303.62 C 100.68,302.47 110.36,299.20 118.30,291.51 C 124.84,285.17 130.53,276.09 133.31,267.40 C 135.51,260.48 136.19,253.20 136.92,246.01 C 137.59,239.54 138.39,233.08 138.99,226.60 Z M 100.43,59.80 C 103.44,59.83 106.42,59.95 109.40,60.39 C 119.29,61.88 128.75,66.75 134.32,75.28 C 135.86,77.65 137.21,80.29 137.80,83.08 C 138.39,85.91 137.97,88.77 137.58,91.59 C 137.14,94.81 136.70,98.03 136.29,101.25 C 135.61,106.54 135.36,112.38 132.92,117.17 C 130.39,122.16 126.51,126.95 122.59,130.91 C 110.33,143.29 92.93,150.97 75.49,151.51 C 69.83,151.69 64.06,151.13 58.66,149.37 C 55.23,148.26 51.93,146.68 49.00,144.58 C 46.99,143.15 45.17,141.48 43.60,139.58 C 33.95,127.93 36.05,111.34 42.12,98.58 C 50.26,81.47 65.96,68.28 84.00,62.67 C 89.37,61.00 94.84,60.20 100.43,59.80 Z M 124.95,230.28 C 124.52,235.02 124.05,239.75 123.74,244.50 C 123.33,250.89 123.20,257.42 121.61,263.66 C 120.55,267.85 118.73,271.84 116.57,275.56 C 113.81,280.33 110.31,284.91 105.70,288.02 C 100.93,291.25 95.15,292.85 89.51,293.69 C 85.29,294.32 80.98,294.53 76.72,294.19 C 67.46,293.46 57.78,290.09 50.20,284.70 C 45.39,281.28 41.12,276.84 37.91,271.88 C 36.20,269.23 34.70,266.30 34.34,263.12 C 33.86,258.73 35.31,254.20 37.50,250.44 C 38.72,248.35 40.23,246.43 42.09,244.88 C 45.14,242.35 48.96,241.26 52.81,240.58 C 58.05,239.65 63.40,239.40 68.68,238.73 C 74.86,237.94 80.99,236.86 87.16,236.07 C 94.23,235.17 101.32,234.47 108.37,233.42 C 113.93,232.59 119.45,231.49 124.95,230.28 Z" fill="#0f3b27"/></svg>atherrr</span></span>
                     </h1>
                 </section>
-                <!-- the filters and the button that jumps to the events. Once scrolled past, the bar floats at the bottom of the screen
-                     instead (the slot keeps its height so the page does not jump) -->
+                <!-- Filter bar (c-gatherly-filters). It gets the events and the number that match, and fires change (handleFilters) when a chip changes.
+                     Its lime button fires more (scrollToEvents) while the bar sits in the hero, and top (scrollTop) once it is docked. After the visitor
+                     scrolls past it, the bar floats at the bottom of the screen (updateBarDock in the js); the slot keeps its height so the page does not jump. -->
                 <div class="hero__bar" style={barSlotStyle}>
                     <c-gatherly-filters class={barClass} docked={barDocked} events={events} shown={shown} onchange={handleFilters} onmore={scrollToEvents} ontop={scrollTop}></c-gatherly-filters>
                 </div>
@@ -38,8 +66,10 @@
                     <img class="hero__art" src={heroArt} alt="Animated drawing of six people, each in their own window, reading, gaming and working on a laptop" />
                 </div>
 
+                <!-- Events sheet: the white panel that slides up over the pinned drawing. data-section marks it as the target of the Let's Gather button. -->
                 <div class="sheet" data-section="events">
                 <template lwc:if={loading}>
+                    <!-- Loading: grey placeholder cards while getEvents runs. -->
                     <div class="programme" aria-busy="true">
                         <div class="ghost"></div>
                         <div class="ghost"></div>
@@ -47,11 +77,14 @@
                     </div>
                 </template>
                 <template lwc:elseif={hasRows}>
+                    <!-- Event cards, one per event that passes the filters (rows in the js). Each card opens the event page. -->
                     <ol class="programme">
                         <template for:each={rows} for:item="r">
                             <li key={r.id} style={r.rowStyle}>
                                 <article class="card">
                                     <div class="media" style={r.mediaStyle}>
+                                        <!-- Picture: the uploaded poster and banner (the css shows one of them depending on screen width). Without a picture, a drawn
+                                             placeholder with the event type's three-word catchphrase. -->
                                         <template lwc:if={r.hasPicture}>
                                             <div class="art art--poster"><span class="art__blur" style={r.posterStyle}></span><img class="art__img" loading="lazy" decoding="async" src={r.posterUrl} alt="" /></div>
                                             <div class="art art--banner"><span class="art__blur" style={r.bannerStyle}></span><img class="art__img" loading="lazy" decoding="async" src={r.bannerUrl} alt="" /></div>
@@ -67,12 +100,14 @@
                                         <h2 class="card__title">{r.name}</h2>
                                         <template lwc:if={r.tagline}><p class="card__sub">{r.tagline}</p></template>
                                         <span class={r.lineClass}></span>
+                                        <!-- Date, time and venue on one strip. -->
                                         <dl class="strip">
                                             <div><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect><path d="M3.5 10h17M8 3v4M16 3v4"></path></svg><dd><strong>{r.dateShort}</strong><span>{r.wkLong}</span></dd></div>
                                             <div><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></svg><dd><strong>{r.timeLabel}</strong><span>IST</span></dd></div>
                                             <div><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21c-4.8-4.8-7-8-7-11a7 7 0 0 1 14 0c0 3-2.2 6.2-7 11z"></path><circle cx="12" cy="10" r="2.4"></circle></svg><dd><strong>{r.venueName}</strong><span>{r.city}</span></dd></div>
                                         </dl>
                                         <template lwc:if={r.description}><p class="card__desc">{r.description}</p></template>
+                                        <!-- Social proof: up to two featured speakers (the rest behind the +N button) and the attendee count, each only when there is data. -->
                                         <div class="proof">
                                             <template lwc:if={r.hasSpeakers}>
                                                 <div class="speakers">
@@ -95,6 +130,7 @@
                                                 </div>
                                             </template>
                                         </div>
+                                        <!-- handleOpen reads data-id to know which event to open. -->
                                         <div class="card__cta">
                                             <button class="btn btn-primary" data-id={r.id} onclick={handleOpen}>Gather now</button>
                                         </div>
@@ -106,6 +142,7 @@
                 </template>
                 <template lwc:else>
                     <div class="empty">
+                        <!-- Empty list: either the filters hide every event (offer Clear filters) or there are no events at all. -->
                         <template lwc:if={hasFiltered}>
                             <p>No events match these filters.</p>
                             <button class="btn btn-ghost btn--sm" onclick={clearFilters}>Clear filters</button>
@@ -126,6 +163,7 @@
                     <span aria-current="page">{ev.name}</span>
                 </nav>
 
+                <!-- Cover picture: the banner version, or the drawn placeholder. -->
                 <div class="cover">
                     <div class="media media--wide" style={ev.mediaStyle}>
                         <template lwc:if={ev.hasPicture}>
@@ -141,6 +179,8 @@
                     </div>
                 </div>
 
+                <!-- Facts and speakers on the left, the availability panel on the right. The panel stays in view while scrolling on wide screens and
+                     stacks under the facts on phones. -->
                 <section class="detail">
                     <div class="detail__head">
                         <h1 class="display display--md">{ev.name}</h1>
@@ -169,12 +209,16 @@
                         </template>
                     </div>
 
+                    <!-- Availability and the main button. The title, the text and the button label depend on the mode (see mode in the js): Get tickets
+                         while regular tickets remain, Request a VIP ticket when full and VIP requests are on, otherwise Join the waitlist. -->
                     <aside class="seats-panel">
                         <p class="eyebrow">Availability</p>
                         <p class="seats-panel__title">{availabilityTitle}</p>
                         <span class={ev.meterClass}><span style={ev.meterStyle}></span></span>
                         <p class="seats-panel__text">{availabilityText}</p>
+                        <!-- No price line for a free event. -->
                         <template lwc:if={priceLine}><p class="seats-panel__text"><strong>{priceLine}</strong></p></template>
+                        <!-- The tooltip explains a sold-out event, so it only exists when the event is full. It appears on hover or keyboard focus. -->
                         <div class="tipwrap">
                             <button class="btn btn-primary btn--block" aria-describedby="cta-tip" onclick={startBooking}>{ctaLabel}</button>
                             <template lwc:if={ctaTip}><span class="tip" id="cta-tip" role="tooltip">{ctaTip}</span></template>
@@ -182,10 +226,13 @@
                     </aside>
                 </section>
 
+                <!-- Two cards side by side: the did-you-know box and the live vessel. -->
                 <section class="insight">
                     <div class="insight__card insight__quip"><c-gatherly-quip></c-gatherly-quip></div>
                     <div class="insight__card insight__fill">
                         <p class="quip-eyebrow">How full is it?</p>
+                        <!-- The vessel shows how full the event is: booked seats, plus seats held by people who are paying right now. The numbers refresh
+                             every 20 seconds (startPulse in the js); tapping the picture checks at once (handleVesselTap). -->
                         <button class={ev.busyClass} onclick={handleVesselTap} aria-label="Check how full it is now">
                             <span class="insight__vessel">
                                 <c-gatherly-vessel kind={ev.vesselKind} filled={ev.fillShare} held={ev.heldShare} color={ev.vesselColor} label={ev.fillLabel}></c-gatherly-vessel>
@@ -195,6 +242,7 @@
                         <p class="insight__text" aria-live="polite">{ev.fillText}</p>
                         <template lwc:if={ev.releaseText}><p class="insight__text">{ev.releaseText}</p></template>
                         <template lwc:if={ev.waitlistText}><p class="insight__text">{ev.waitlistText}</p></template>
+                        <!-- When the event is full, repeat the main button here so the guest does not have to scroll back up. -->
                         <template lwc:if={ev.isFull}>
                             <div class="actions actions--start insight__join">
                                 <button class="btn btn-primary btn--sm" onclick={startBooking}>{ctaLabel}</button>
@@ -204,6 +252,7 @@
                     </div>
                 </section>
 
+                <!-- Up to three other events. Hidden when there are none. -->
                 <template lwc:if={hasOtherEvents}>
                     <section class="more">
                         <p class="eyebrow">Also coming up</p>
@@ -241,12 +290,15 @@
                         <p class="muted">{ev.dateLabel} · {ev.timeLabel}</p>
                     </header>
 
+                    <!-- Progress list: the three steps are Tickets, Details and Review (stepItems in the js). -->
                     <ol class="steps">
                         <template for:each={stepItems} for:item="s">
                             <li key={s.n} class={s.className} aria-current={s.current}><span class="step__n">{s.n}</span>{s.label}</li>
                         </template>
                     </ol>
 
+                    <!-- Step 1, Tickets: how many. A regular booking shows only a hint. A VIP request also shows an optional note, and a waitlist join
+                         shows only the explanation. The maximum comes from maxPick in the js. -->
                     <template lwc:if={isStep1}>
                         <div class="fields">
                             <div class="field">
@@ -261,6 +313,7 @@
                                 <p class="hint field--wide">{ticketHint}</p>
                             </template>
                             <template lwc:else>
+                                <!-- The note box is only for VIP requests. -->
                                 <template lwc:if={isRequestMode}>
                                     <label class="field field--wide">
                                         <span>Why should we hold a spot for you? <em>optional</em></span>
@@ -272,6 +325,8 @@
                         </div>
                     </template>
 
+                    <!-- Step 2, Details: one card per ticket, the booker first. Every person needs a name and an email, and a phone is required only for
+                         the booker. Individual or Company is chosen per person. -->
                     <template lwc:if={isStep2}>
                         <div class="people">
                             <template for:each={people} for:item="p">
@@ -298,11 +353,13 @@
                                             <template lwc:if={p.err.email}><small>{p.err.email}</small></template>
                                         </label>
                                         <label class="field">
+                                            <!-- The phone is required for the booker and optional for everyone else. -->
                                             <template lwc:if={p.isBooker}><span>Phone</span></template>
                                             <template lwc:else><span>Phone <em>optional</em></span></template>
                                             <input class={p.cls.phone} name="phone" data-index={p.index} type="tel" value={p.phone} oninput={handlePersonInput} autocomplete={p.ac.tel} maxlength="20" />
                                             <template lwc:if={p.err.phone}><small>{p.err.phone}</small></template>
                                         </label>
+                                        <!-- Company and job title only appear for a person who is a Company. -->
                                         <template lwc:if={p.isCompany}>
                                             <label class="field">
                                                 <span>Company</span>
@@ -320,7 +377,10 @@
                         </div>
                     </template>
 
+                    <!-- Step 3, Review: a summary of the booking, then the action button below. -->
                     <template lwc:if={isStep3}>
+                        <!-- A notice, not an error: some email on this form already has a booking, request or waitlist place for this event (alreadyBooked).
+                             The guest can carry on. -->
                         <template lwc:if={hasBookedBefore}>
                             <div class="heads-up" role="status">
                                 <p class="heads-up__title">Just so you know</p>
@@ -339,6 +399,7 @@
                             <div><dt>Tickets</dt><dd class="num">{reviewSeats}</dd></div>
                             <template lwc:if={isPaid}><div><dt>Total</dt><dd class="num">{totalLabel}</dd></div></template>
                         </dl>
+                        <!-- One note per mode: paid booking, VIP request, waitlist. Only the one that applies is shown. -->
                         <template lwc:if={isPaid}>
                             <p class="note">We hold your tickets while you pay, so nobody else can take them. Your booking is confirmed once the payment goes through.</p>
                         </template>
@@ -350,10 +411,12 @@
                         </template>
                     </template>
 
+                    <!-- An error from the last action, for example someone took the tickets first. -->
                     <template lwc:if={formError}>
                         <p class="alert" role="alert">{formError}</p>
                     </template>
 
+                    <!-- Back and Continue. The last step shows the final button instead: Pay (with the amount), Confirm booking, Send request or Join the waitlist (finalLabel). -->
                     <div class="actions">
                         <button class="btn btn-ghost" onclick={back} disabled={submitting}>Back</button>
                         <template lwc:if={isStep3}>
@@ -382,6 +445,7 @@
                         </div>
                     </template>
                     <template lwc:else>
+                        <!-- The contact form creates a Lead (submitEnq in the js) and is protected by the spam check frame at the bottom of this file. -->
                         <header class="form__head">
                             <p class="eyebrow">Gatherly</p>
                             <h1 class="display display--sm">Get in touch</h1>
@@ -423,6 +487,7 @@
                                 <span>Message <em>optional</em></span>
                                 <textarea class="input" name="message" rows="4" maxlength="1000" value={enq.message} oninput={handleEnqInput}></textarea>
                             </label>
+                            <!-- Honeypot: hidden from people, but bots fill it. The server drops a message that has it filled. -->
                             <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off" value={enq.website} oninput={handleEnqInput} /></label>
                         </div>
                         <template lwc:if={enqError}><p class="alert" role="alert">{enqError}</p></template>
@@ -440,11 +505,13 @@
                         <h1 class="display display--sm">{ev.name}</h1>
                         <p class="muted">{ev.dateLabel} · {ev.timeLabel}</p>
                     </header>
+                    <!-- Pay view: reference, ticket numbers and amount of the open checkout. The seats are held while the guest pays. -->
                     <dl class="facts facts--review">
                         <div><dt>Reference</dt><dd class="num">{payReference}</dd></div>
                         <div><dt>Ticket numbers</dt><dd class="num">{paySeats}</dd></div>
                         <div><dt>To pay</dt><dd class="num">{payAmount}</dd></div>
                     </dl>
+                    <!-- Test payment banner (test gateway only), then the hold countdown, or a notice once the hold has ended. -->
                     <div class="paybox">
                         <template lwc:if={isFakePay}><p class="eyebrow">Test payment · no money moves</p></template>
                         <template lwc:if={holdOver}>
@@ -454,6 +521,7 @@
                             <p class="paybox__timer">Your tickets are held for <span class="num">{holdClock}</span></p>
                         </template>
                         <template lwc:if={formError}><p class="alert" role="alert">{formError}</p></template>
+                        <!-- Test gateway: one button that pays and one that makes the payment fail. Real gateway: a single Pay button that opens the payment window below. -->
                         <div class="actions actions--start">
                             <template lwc:if={isFakePay}>
                                 <button class="btn btn-primary" onclick={handlePay} disabled={submitting}>{payLabel}</button>
@@ -464,6 +532,8 @@
                             </template>
                         </div>
                     </div>
+                    <!-- Payment window: a full-screen frame with the Razorpay page. It reports back by message (onRzpMessage in the js); the booking is
+                         confirmed by the server, not by this window. -->
                     <template lwc:if={rzpOpen}>
                         <iframe class="rzp" title="Payment" src={rzpSrc}></iframe>
                     </template>
@@ -478,6 +548,8 @@
                         <h1 class="display display--sm">{ev.name}</h1>
                         <p class="muted">{ev.dateLabel} · {ev.timeLabel} · {ev.venueName}, {ev.city}</p>
                     </header>
+                    <!-- Pay link: four possible states of the link (READY, PAID, EXPIRED, INVALID), one block each. A link is either a waitlist offer or an
+                         approved VIP request, and the wording follows. -->
                     <template lwc:if={linkReady}>
                         <template lwc:if={linkIsOffer}><p class="lede">Hi {linkInfo.guestName}, a seat opened up. Pay to lock in {linkSeatsText}.</p></template>
                         <template lwc:if={linkIsRequest}><p class="lede">Hi {linkInfo.guestName}, your request was approved. Pay to lock in {linkSeatsText}.</p></template>
@@ -522,6 +594,7 @@
                     <header class="form__head">
                         <p class="eyebrow">Gatherly</p>
                         <h1 class="display display--sm">My events</h1>
+                        <!-- A picker for the email address, only when this device holds bookings made with more than one address. -->
                         <template lwc:if={mineManyEmails}>
                             <label class="field mine__who">
                                 <span>Bookings made with</span>
@@ -536,15 +609,18 @@
                             <p class="muted">Bookings made with {mineEmail}</p>
                         </template>
                     </header>
+                    <!-- The emailed link was already used or has run out. -->
                     <template lwc:if={mineBadLink}>
                         <p class="alert" role="alert">That link has already been used or has run out. Ask for a new one below.</p>
                     </template>
                     <template lwc:if={mineLoading}>
                         <p class="muted" aria-busy="true">Looking for your bookings…</p>
                     </template>
+                    <!-- This device holds no bookings. -->
                     <template lwc:if={mineEmpty}>
                         <p class="lede">Nothing on this device yet. Bookings you make here show up automatically. Booked on another device? Ask for a link below.</p>
                     </template>
+                    <!-- Upcoming events. The status label and the detail line come from mineCard in the js. -->
                     <template lwc:if={hasUpcoming}>
                         <ul class="mine__list">
                             <template for:each={mineUpcoming} for:item="c">
@@ -556,6 +632,7 @@
                                     <p class="muted">{c.when} · {c.venue}</p>
                                     <p class="mine__meta">{c.tickets} · {c.reference}</p>
                                     <template lwc:if={c.detail}><p class="mine__detail">{c.detail}</p></template>
+                                    <!-- A group booking: one Open ticket button per person. -->
                                     <template lwc:if={c.showPeople}>
                                         <ul class="mine__people">
                                             <template for:each={c.people} for:item="p">
@@ -566,6 +643,7 @@
                                             </template>
                                         </ul>
                                     </template>
+                                    <!-- Pay now appears for a held offer or an approved VIP request. Open ticket appears for a single confirmed ticket. -->
                                     <div class="actions actions--start">
                                         <template lwc:if={c.hasPay}>
                                             <button class="btn btn-primary btn--sm" data-token={c.payToken} onclick={handleMinePay}>Pay now</button>
@@ -579,6 +657,7 @@
                             </template>
                         </ul>
                     </template>
+                    <!-- Events that are over. -->
                     <template lwc:if={hasPast}>
                         <p class="eyebrow mine__past">Past events</p>
                         <ul class="mine__list">
@@ -609,6 +688,8 @@
                             </template>
                         </ul>
                     </template>
+                    <!-- For a new device: ask for a one-time link by email. The reply is the same whether or not the address has booked, so this page never
+                         reveals who has booked. -->
                     <div class="mine__ask">
                         <template lwc:if={mineAsked}>
                             <p class="lede">If {mineAsk} has booked with us, a link is on its way. It works once and stops after 30 minutes.</p>
@@ -635,9 +716,11 @@
             <!-- ============ TICKET (opened by the QR code) ============ -->
             <template lwc:if={isTicket}>
                 <section class="pass-wrap">
+                    <!-- The ticket page has four states: loading, valid, void (booking cancelled or expired) and invalid (unknown link). -->
                     <template lwc:if={ticketLoading}>
                         <p class="pass-note" aria-busy="true">Finding your ticket…</p>
                     </template>
+                    <!-- The ticket card is shared with the done page. -->
                     <template lwc:if={ticketValid}>
                         <c-gatherly-pass info={ticket}></c-gatherly-pass>
                     </template>
@@ -663,9 +746,12 @@
                 <section class="done">
                     <template lwc:if={doneConfirmed}>
                         <div class="success"><svg class="success__check" viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="20"></circle><path d="M11 20.5 L17.5 27 L29 14"></path></svg><div><p class="success__title">Registration successful!</p><p class="success__sub">See you at the event.</p></div></div>
+                        <!-- The booker's own ticket, loaded right after a confirmed booking. -->
                         <template lwc:if={doneTicket}><c-gatherly-pass info={doneTicket}></c-gatherly-pass></template>
                         <p class="muted done__mail">A confirmation is on its way to {mailTo}. You can find this booking again under <button class="link" onclick={openMine}>My events</button>.</p>
                     </template>
+                    <!-- The blocks below are the other end screens. Special cases are picked by the flash field in the js (gone, refund, again, rejoined);
+                         the booking outcomes (Requested, Interested) are picked by the status of the result. -->
                     <template lwc:if={doneGone}>
                         <p class="eyebrow">Waitlist</p>
                         <h1 class="display display--md">Someone paid <span class="accent-italic">first.</span></h1>
@@ -696,6 +782,7 @@
                         <h1 class="display display--md">You're on <span class="accent-italic">the waitlist.</span></h1>
                         <p class="lede">{ev.name} is full, but we've noted that you want in. If a seat frees up we email {guest.email} a pay link, and the first to pay gets it. We go in the order people joined.</p>
                     </template>
+                    <!-- Shared by every end screen. -->
                     <div class="actions actions--start">
                         <button class="btn btn-primary" onclick={goHome}>See all events</button>
                         <button class="btn btn-ghost" data-id={event.id} onclick={handleOpen}>Back to this event</button>
@@ -704,6 +791,7 @@
             </template>
         </main>
 
+        <!-- Footer. -->
         <footer class="footer">
             <div class="wrap footer__inner">
                 <span class="footer__brand"><c-gatherly-mark class="footer__logo"></c-gatherly-mark></span>
@@ -714,7 +802,8 @@
             </div>
         </footer>
 
-        <!-- Cloudflare Turnstile: starts when the site opens, shows nothing unless Cloudflare needs a click -->
+        <!-- Cloudflare Turnstile: the spam check. It starts when the site opens and shows nothing unless Cloudflare needs a click, in which case
+             the frame is shown in the middle of the screen over a dark backdrop (only on the contact page). The token goes to submitEnquiry. -->
         <template lwc:if={captchaSrc}>
             <div class={captchaBackdropClass}></div>
             <iframe class={captchaClass} title="Spam check" src={captchaSrc} scrolling="no"></iframe>

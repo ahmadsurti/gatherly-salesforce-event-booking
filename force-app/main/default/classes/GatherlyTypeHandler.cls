@@ -4,10 +4,13 @@
  *  - a type in use cannot be renamed (Leads remember the name for invite emails)
  *  - events copy their type's name into Type_Name__c, so every other part of Gatherly keeps working by name;
  *    an event created with only a name (data loads, tests) gets its catalog record made automatically
+ *
+ * Who calls it: GatherlyTypeTrigger (beforeSave, on Gatherly_Type__c) and GatherlyEventTriggerHandler.beforeSave (syncEvents, on events).
  */
 public with sharing class GatherlyTypeHandler {
     private static final List<String> COLORS = new List<String>{ 'Green', 'Orange', 'Lime', 'Ice', 'Mint' };
 
+    /** Called by GatherlyTypeTrigger before an Event Type is saved: checks the name is unique and not renamed. */
     public static void beforeSave(List<Gatherly_Type__c> types, Map<Id, Gatherly_Type__c> oldMap) {
         Map<String, Gatherly_Type__c> seen = new Map<String, Gatherly_Type__c>();
         for (Gatherly_Type__c t : types) {
@@ -43,7 +46,7 @@ public with sharing class GatherlyTypeHandler {
         return out;
     }
 
-    /** Called from the event trigger before save. */
+    /** Called by GatherlyEventTriggerHandler.beforeSave: links each event to its type and copies the type name onto the event. */
     public static void syncEvents(List<Product2> events) {
         Set<Id> typeIds = new Set<Id>();
         Set<String> names = new Set<String>();

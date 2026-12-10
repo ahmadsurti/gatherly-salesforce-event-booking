@@ -1,3 +1,22 @@
+/*
+ * gatherlySite.css: the styles for gatherlySite.html (the whole public site). Colours, fonts, variables (--green, --r-lg and so on) and
+ * the shared pieces (.btn, .btn-primary, .btn-ghost, .link, .eyebrow, .muted, .num, .meter) come from c/gatherlyTheme, imported below.
+ * The child components (c-gatherly-filters, c-gatherly-vessel, c-gatherly-quip, c-gatherly-pass, c-gatherly-mark) style their own
+ * insides. This file only positions them and sets the sizes the page decides.
+ *
+ * Sections, in order: layout, navigation, breadcrumbs, headings, home hero (headline, filter bar and its docked form, pinned drawing,
+ * events sheet), event cards, event page, booking form, My events, done page, ticket page, footer, small screens, payment, contact form
+ * and spam check frame, payment window, print.
+ * Breakpoints: 1232px (event cards stack), 760px (phone layout), 560px (header button hidden), 425px (cards drop their picture).
+ *
+ * Gotchas to know before editing:
+ *   - position: sticky needs overflow-x: clip, not hidden, on .page. Hidden would make .page a scroll container, and then the header
+ *     and the pinned drawing stop sticking.
+ *   - Menus inside the docked filter bar are position: fixed. A transform on any ancestor would trap them, so animations end with
+ *     transform: none rather than translateY(0).
+ *   - mix-blend-mode only sees the layer it is in. The pinned drawing is its own layer, so its box has its own background to blend into.
+ *   - 69px is the header's height (68px) plus its 1px border. HEADER_PX in gatherlySite.js is the same number.
+ */
 @import 'c/gatherlyTheme';
 
 /* === LAYOUT === */
@@ -28,6 +47,9 @@
 }
 
 /* === NAVIGATION === */
+/* Sticky: the header stays at the top while the page scrolls (this needs overflow-x: clip on .page, see above). z-index 10 puts it above
+   the page but below the docked filter bar (30) and the payment and spam-check frames (1000 and up). The translucent background and
+   blur let the content show faintly through. */
 .masthead {
     position: sticky;
     top: 0;
@@ -38,7 +60,9 @@
     transition: transform 0.25s ease;
 }
 
-/* slides up out of view while the visitor scrolls down; back as soon as they scroll up. Tabbing into it brings it back too. */
+/* Hidden state: the js (updateNav) adds this class while the visitor scrolls down and removes it on any scroll up. The header is sticky,
+   so it keeps its place in the page and only its picture slides up (transform): hiding it never shifts the content. Tabbing into it
+   brings it back too (the next rule), so a keyboard user never lands on an invisible link. */
 .masthead--hidden {
     transform: translateY(-100%);
 }
@@ -53,6 +77,7 @@
     }
 }
 
+/* 68px high, plus the 1px border of .masthead, makes the 69px used by .hero__stage (top) and .sheet (min-height). */
 .masthead__inner {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -108,6 +133,7 @@
     border-bottom-color: var(--green);
 }
 
+/* === BREADCRUMBS AND SMALL BUTTONS === */
 .crumbs {
     display: flex;
     flex-wrap: wrap;
@@ -139,6 +165,8 @@
     font-size: 13px;
 }
 
+/* Narrow header. At 760px the grid changes from three equal parts (nav centred) to logo, nav, button sized to their content.
+   At 560px the Let's Gather button is hidden and the nav moves to the right. */
 @media (max-width: 760px) {
     .masthead__inner {
         grid-template-columns: auto 1fr auto;
@@ -161,6 +189,7 @@
     }
 }
 
+/* === HEADINGS AND INTRO TEXT === */
 .display {
     margin-top: 16px;
     font-size: clamp(38px, 6vw, 64px);
@@ -220,15 +249,16 @@
     color: var(--green);
 }
 
-/* the filter bar: pinned right under the header (69px = its height and border). It sits above the sheet, and the events pass behind
-   it blurred, like frosted glass (the same look as the header). The negative margin and padding make it as wide as the sheet below. */
+/* The slot for the filter bar. In the hero the bar is an ordinary row inside this box. When the bar docks (the js, updateBarDock), the
+   js gives this box a min-height equal to the bar's height, because a fixed bar leaves the page flow and the page would jump. */
 .hero__bar {
     box-sizing: border-box;
     padding: 4px 0 12px;
 }
 
-/* the filter bar once the visitor has scrolled past it: the same element, fixed to the bottom of the screen and sliding up into view.
-   The slot above (.hero__bar) keeps its height. The bar has no background of its own, only its pills do. */
+/* The filter bar once the visitor has scrolled past it: the same element, fixed to the bottom of the screen and sliding up into view.
+   The slot above (.hero__bar) keeps its height. z-index 30 puts it above the header (10) and the sheet (2). The bar has no background
+   of its own, only its pills do. */
 .hero__bar .is-docked {
     position: fixed;
     right: 0;
@@ -240,6 +270,7 @@
     animation: dock-in 0.35s ease both;
 }
 
+/* The docked bar slides up from below the screen and fades in. */
 @keyframes dock-in {
     from {
         opacity: 0;
@@ -257,10 +288,11 @@
     }
 }
 
-/* the drawing's box is pinned (just below the header), so it holds still while the sheet covers it. A pinned box is its own layer, so
-   the blend below only sees this box: it needs the page colour as its own background to blend into. The drawing (branding/hero.gif,
-   cropped to the artwork) has a white background; `multiply` makes white vanish into what is behind it (white x ground = ground)
-   while the black lines stay black. Its height follows the screen so the whole drawing fits above the fold. */
+/* The drawing's box is pinned (position: sticky, top 69px = the header's height and border), so it holds still while the sheet covers
+   it. z-index 1 keeps it under the sheet (2). The negative margins cancel the page gutter, so its background reaches the screen edges.
+   A pinned box is its own layer, so the blend below only sees this box: it needs the page colour as its own background to blend into.
+   The drawing (branding/hero.gif, cropped to the artwork) has a white background; `multiply` makes white vanish into what is behind it
+   (white x ground = ground) while the black lines stay black. Its height follows the screen so the whole drawing fits above the fold. */
 .hero__stage {
     position: sticky;
     top: 69px; /* just below the header */
@@ -270,6 +302,7 @@
     background: var(--white);
 }
 
+/* max-height is the viewport height minus 470px, never below 170px or above 400px. pointer-events: none so the drawing never catches clicks. */
 .hero__art {
     display: block;
     width: 100%;
@@ -282,8 +315,9 @@
     pointer-events: none;
 }
 
-/* the events: a white sheet with rounded top corners that rises over the drawing. It is as wide as the page content and tall enough
-   to hide the held drawing even when a filter leaves a single event. scroll-margin-top leaves room for the header. */
+/* The events: a white sheet with rounded top corners that rises over the drawing. z-index 2 puts it above the pinned drawing (1), and it
+   has its own background and shadow so the drawing does not show through. It is as wide as the page content and tall enough (viewport
+   height minus the header) to hide the held drawing even when a filter leaves a single event. scroll-margin-top leaves room for the header. */
 .sheet {
     position: relative;
     z-index: 2;
@@ -811,6 +845,8 @@
     white-space: pre-line;
 }
 
+/* Sticky: on wide screens the panel stays in view beside the long facts column (top 92px leaves room for the header). It becomes
+   an ordinary block at 760px. */
 .seats-panel {
     position: sticky;
     top: 92px;
@@ -1048,6 +1084,7 @@
     color: var(--green);
 }
 
+/* Form fields: two columns, one at 760px. Used by the booking form and the contact form. */
 .fields {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -1111,7 +1148,7 @@ textarea.input {
     resize: vertical;
 }
 
-/* ticket count: a plain minus / number / plus, no native dropdown */
+/* one card per person on the booking form (step 2) */
 .people {
     display: flex;
     flex-direction: column;
@@ -1189,6 +1226,7 @@ textarea.input {
     font-size: 12px;
 }
 
+/* ticket count: a plain minus / number / plus, no native dropdown */
 .stepper {
     display: inline-flex;
     align-items: center;
@@ -1507,7 +1545,8 @@ textarea.input {
 }
 
 /* === SMALL SCREENS === */
-/* below 1232px the card stacks: picture on top, details underneath */
+/* 1232px: below this the event cards stack. The picture moves on top as a 16:9 banner (the banner version of the picture replaces the
+   poster version: .art--poster is hidden and .art--banner shown) and the details go underneath. */
 @media (max-width: 1232px) {
     .card {
         grid-template-columns: 1fr;
@@ -1545,13 +1584,17 @@ textarea.input {
     }
 }
 
-/* phones: the event cards drop their picture and keep the text, which shortens the list a lot */
+/* 425px and below: the list's event cards drop their picture and keep the text, which shortens the list a lot. The child selector
+   .card > .media leaves the event page cover and the "also coming up" thumbnails alone. */
 @media (max-width: 425px) {
     .card > .media {
         display: none;
     }
 }
 
+/* 760px: phone layout. --gutter and the .wrap padding both become 16px (they must stay equal: the hero's bar, drawing and sheet reach out
+   to the screen edges by exactly the gutter). The event page, the insight cards and the forms become one column, and the seats panel
+   stops being sticky. */
 @media (max-width: 760px) {
     .wrap {
         padding: 0 16px;
@@ -1635,6 +1678,8 @@ textarea.input {
     opacity: 0;
     pointer-events: none;
 }
+/* Cloudflare needs a click: the frame becomes a 300 x 65 box in the middle of the screen, above the backdrop (z-index 1001 over 1000).
+   The js adds this class only while the contact page is open. */
 .captcha--open {
     left: 50%;
     top: 50%;
@@ -1658,6 +1703,7 @@ textarea.input {
     z-index: 1000;
     background: rgba(15, 59, 39, 0.45);
 }
+/* The honeypot field: moved off screen so people never see or reach it (the html also sets aria-hidden and tabindex -1). */
 .hp {
     position: absolute;
     left: -9999px;
@@ -1668,6 +1714,7 @@ textarea.input {
 }
 
 /* === PAYMENT WINDOW (Razorpay runs in a full-screen frame) === */
+/* Covers the whole screen (z-index 1000, above the header). It is transparent, so the page inside the frame decides how it looks. */
 .rzp {
     position: fixed;
     inset: 0;

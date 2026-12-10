@@ -1,3 +1,7 @@
+/*
+   Styles for c-gatherly-pass (the ticket card). Markup: gatherlyPass.html. Logic: gatherlyPass.js. Theme variables and the .btn classes
+   come from c/gatherlyTheme (imported below). The card is centred with a maximum width of 440px so it reads well on a phone.
+*/
 @import 'c/gatherlyTheme';
 
 /* A tall card made to be read from an arm's length. The dashed line is the tear line between the heading and the code. */

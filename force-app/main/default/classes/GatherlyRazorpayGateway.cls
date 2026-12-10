@@ -9,6 +9,10 @@
  * Keys: the public Key Id is in Gatherly Setting > Default. The webhook secret is never in the repo: it is the Gatherly Secret
  * record named "RazorpayWebhook" (Setup > Custom Metadata Types > Gatherly Secret > Manage Records). The Razorpay Key Secret is
  * not needed. Switch it on by putting GatherlyRazorpayGateway in Gatherly Setting > Default > Payment Gateway Class.
+ *
+ * Who calls it: GatherlyPayments.gateway() creates it; GatherlyCheckout.gatewaySession calls createSession; GatherlyRazorpayWebhook
+ * calls verifyWebhook and acceptsAuthorized. The payment window itself is opened in the browser by gatherlySite (the GatherlyRazorpay
+ * static resource).
  */
 public without sharing class GatherlyRazorpayGateway implements GatherlyPaymentGateway {
     @TestVisible

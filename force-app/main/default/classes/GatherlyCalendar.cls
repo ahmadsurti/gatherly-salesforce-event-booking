@@ -3,6 +3,9 @@
  * a file, so this class also serves one: GET https://<site domain>/services/apexrest/gatherly/calendar?token=<ticket token> answers with
  * a .ics (text/calendar), which a phone offers to add straight to the calendar. The ticket page and both ticket emails link to these.
  * The token is the ticket's own secret, the same one the QR code holds, so only the ticket holder can fetch the file.
+ *
+ * Who calls it: GatherlyTicket.lookup builds the links (mapUrl, googleUrl, icsUrl) that the ticket page and emails show, and the
+ * @HttpGet method download serves the file and the redirects. It uses GatherlyTicket.lookup to find the ticket and its event.
  */
 @RestResource(urlMapping='/gatherly/calendar/*')
 global without sharing class GatherlyCalendar {
@@ -31,10 +34,12 @@ global without sharing class GatherlyCalendar {
         res.responseBody = Blob.valueOf(ics(i, GatherlyTicket.link(token)));
     }
 
+    /** The address of the .ics file for a ticket (on the site domain, so a phone can open it). */
     public static String icsUrl(String token) {
         return GatherlyTicket.SITE.removeEnd('gatherly/') + 'services/apexrest/gatherly/calendar?token=' + token;
     }
 
+    /** A prefilled "add event" link for Google Calendar. */
     public static String googleUrl(GatherlyTicket.Info i, String ticketLink) {
         return GOOGLE_CALENDAR + '&text=' + enc(i.eventName) + '&dates=' + stamp(i.eventStart) + '/' + stamp(endOf(i)) + '&details=' + enc(details(i, ticketLink))
             + '&location=' + enc(place(i));

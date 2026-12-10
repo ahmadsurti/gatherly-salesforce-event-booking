@@ -1,3 +1,14 @@
+/**
+ * Tests for GatherlyCheckout, the paid booking flow (run on the test gateway, so no payment service is called). Scenarios:
+ *  - a paid booking holds its seats, then confirms on payment;
+ *  - a lapsed hold gives its seats back, and a failed payment frees them at once;
+ *  - a late payment still confirms if the seats are free, and is flagged Needs Refund if they are gone;
+ *  - free events confirm without payment;
+ *  - VIP approvals: every approved guest gets an extra seat when they pay, a guest can walk away and pay later with the same link,
+ *    and a lapsed approval can be requested again;
+ *  - every guest is a Lead once per event as soon as their details are known, and paying converts that Lead;
+ *  - the gateway is chosen by class name, guests choose a ticket count, and asking for more tickets than are left is refused.
+ */
 @IsTest
 private class GatherlyCheckoutTest {
     static {

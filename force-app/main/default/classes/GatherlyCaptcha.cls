@@ -2,15 +2,21 @@
  * Checks a Cloudflare Turnstile answer with Cloudflare. The secret key is never in the repo: it lives in the Gatherly Secret custom
  * metadata record "Captcha" (Setup > Custom Metadata Types > Gatherly Secret > Manage Records). The public site key is in Gatherly
  * Setting. No secret configured = nothing passes, so the form fails closed.
+ *
+ * Who calls it: GatherlyEnquiry.submitForm (verify) and GatherlySiteController.captchaSiteKey (siteKey), both for the contact form
+ * of the gatherlySite component. The visible widget runs in a hosted page (the GatherlyCaptcha static resource), because the
+ * LWR sandbox blocks Cloudflare's script. verify is the only place in Gatherly that makes an HTTP callout.
  */
 public without sharing class GatherlyCaptcha {
     @TestVisible
     private static String secretOverride; // tests cannot create the secret record
 
+    /** The public Turnstile key, from Gatherly Setting. */
     public static String siteKey() {
         return GatherlyPayments.settings()?.Captcha_Site_Key__c;
     }
 
+    /** True when Cloudflare accepts the token; false for a blank or rejected one. Throws when no secret is set up, so the form fails closed. */
     public static Boolean verify(String token) {
         String secret = secretOverride != null ? secretOverride : Gatherly_Secret__mdt.getInstance('Captcha')?.Secret_Value__c;
         if (String.isBlank(secret)) {

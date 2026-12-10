@@ -1,3 +1,11 @@
+/**
+ * Tests for GatherlyService.alreadyBooked, the "Just so you know" notice on the booking form (called through
+ * GatherlySiteController.alreadyBooked). Scenarios:
+ *  - a booker and everyone added to their booking are found, whatever the case or spacing of the email;
+ *  - a waitlist place (Interested) counts;
+ *  - only the same event counts, and an Expired booking does not;
+ *  - empty input (no event, no emails, blank emails) returns nothing.
+ */
 @IsTest
 private class GatherlyAlreadyBookedTest {
     @TestSetup

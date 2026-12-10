@@ -1,3 +1,10 @@
+/**
+ * Tests for GatherlyQr, the QR code drawing used for tickets (through GatherlyTicket). Scenarios:
+ *  - the grids match fingerprints of grids that an independent QR reader accepted (version 1, and version 6 for a real ticket link);
+ *  - a ticket link fits the largest supported code (41 x 41);
+ *  - the email table has one row per code row, and runs of equal cells share one cell;
+ *  - text that is too long is refused.
+ */
 @IsTest
 private class GatherlyQrTest {
     static String fingerprint(String text) {

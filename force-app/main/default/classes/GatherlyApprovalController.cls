@@ -1,4 +1,12 @@
-/** Event Approver inbox. Only users with the "Gatherly: Approve Requests" custom permission may decide. */
+/**
+ * The Event Approver's inbox: VIP requests waiting for a decision, and the decisions of the last 30 days. Only users with the
+ * "Gatherly: Approve Requests" custom permission (given by the Gatherly_Approver permission set) may decide. This is checked here in
+ * Apex, not only in the screen.
+ *
+ * Who calls it: the gatherlyApprovalInbox component (getInbox, approve, reject). The decisions themselves are made by
+ * GatherlyService.approve and reject. After an approval the flow Gatherly_Opp_VIP_Approved emails the guest a pay link, and the guest
+ * then pays through GatherlyCheckout.startVipPayment.
+ */
 public with sharing class GatherlyApprovalController {
     public class RequestRow {
         @AuraEnabled
@@ -46,6 +54,7 @@ public with sharing class GatherlyApprovalController {
         public List<RequestRow> recent = new List<RequestRow>();
     }
 
+    /** Pending requests plus the decisions of the last 30 days. canDecide tells the screen whether to show Approve and Reject. */
     @AuraEnabled
     public static Inbox getInbox() {
         Inbox box = new Inbox();
@@ -97,6 +106,7 @@ public with sharing class GatherlyApprovalController {
         return box;
     }
 
+    /** Approve a request: no seat is given, the guest is emailed a pay link (see GatherlyService.approve). Called by gatherlyApprovalInbox. */
     @AuraEnabled
     public static GatherlyService.Result approve(Id registrationId) {
         assertCanDecide();
@@ -107,6 +117,7 @@ public with sharing class GatherlyApprovalController {
         }
     }
 
+    /** Turn a request down (see GatherlyService.reject). Called by gatherlyApprovalInbox. */
     @AuraEnabled
     public static GatherlyService.Result reject(Id registrationId) {
         assertCanDecide();
@@ -121,6 +132,7 @@ public with sharing class GatherlyApprovalController {
         return FeatureManagement.checkPermission('Gatherly_Approve_Requests');
     }
 
+    // the real gate: hiding the buttons in the screen is not enough, so every decision checks the permission again
     private static void assertCanDecide() {
         if (!canDecide()) {
             throw GatherlySiteController.toAura(new GatherlyService.GatherlyException('Only the Event Approver can decide special requests.'));

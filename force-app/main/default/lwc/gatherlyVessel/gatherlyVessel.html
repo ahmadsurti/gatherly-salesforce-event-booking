@@ -1,4 +1,9 @@
 <template>
+    <!--
+        Layers, bottom to top: the liquid (two wave layers inside a box masked to the inside of the drawing: the pale "held" layer, then the solid
+        "booked" layer), the steam lines, then the ink drawing as an image on top. Script: gatherlyVessel.js. Style: gatherlyVessel.css.
+        Placed by c-gatherly-site on the event page. role="img" with a text label makes it one picture for screen readers.
+    -->
     <div class="vs" style={frameStyle} role="img" aria-label={ariaLabel}>
         <div class="liquid" style={liquidStyle}>
             <div class="layer layer--held" style={heldStyle}>

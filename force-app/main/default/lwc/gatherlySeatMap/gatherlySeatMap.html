@@ -1,4 +1,10 @@
 <template>
+    <!--
+        Seat grid. Script: gatherlySeatMap.js (it builds `grid`, `columnNumbers`). Style: gatherlySeatMap.css.
+        Used inside c-gatherly-event-seat-map on the Venue and event record pages. Top to bottom: the stage bar, a header row of seat
+        numbers, one row per seat row (the first extra VIP row is marked row--vip-start), a legend and an optional message.
+        Each seat is a button; it is disabled unless the grid is selectable and the seat is free.
+    -->
     <div class="map">
         <div class="stage-wrap">
             <div class="stage-bar">{stageLabel}</div>

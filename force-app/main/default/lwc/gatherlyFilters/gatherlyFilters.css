@@ -1,3 +1,18 @@
+/*
+   Styles for c-gatherly-filters (the home-page filter bar). Markup: gatherlyFilters.html. Behaviour: gatherlyFilters.js.
+   Colours, radii and shadows come from the shared theme variables (c/gatherlyTheme, imported below).
+
+   Sections, in order:
+     1. the bar and row, shared icon and button resets
+     2. chips (field | operator | value | x)
+     3. menus (operator list, value editor, field list) and the rows, form fields and segmented control inside them
+     4. the lime event-count button
+     5. phones (max-width 560px): menus become a bottom sheet fixed to the screen
+     6. "docked" mode (.bar--docked): the bar floats at the bottom of the screen as separate pills; the page (gatherlySite.css) positions it
+
+   Menu position: .menu is absolutely placed under its chip. gatherlyFilters.js placeMenus() adds inline left, top, bottom and max-height
+   so a menu never leaves the screen; those inline values win over this file, which is why the defaults here are only a starting point.
+*/
 @import 'c/gatherlyTheme';
 
 /* the bar has no box: the chips sit directly on the page (or float over it, see .bar--docked at the end) */
@@ -324,6 +339,7 @@ button:focus-visible,
 }
 
 @media (max-width: 560px) {
+    /* a phone: menus become a bottom sheet pinned to the screen; placeMenus() sees position: fixed and leaves them alone */
     .menu {
         position: fixed;
         top: auto;
@@ -341,7 +357,7 @@ button:focus-visible,
    itself has no background and does not catch clicks, so the events under the gaps stay clickable. Every pill carries its own solid
    background and shadow, so it reads on any picture or colour behind it. Menus open upward (placeMenus in the JS decides). */
 .bar--docked {
-    pointer-events: none;
+    pointer-events: none; /* clicks fall through the empty gaps; the pills below turn them back on */
 }
 .bar--docked .chipwrap,
 .bar--docked .clear,

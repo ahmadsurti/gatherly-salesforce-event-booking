@@ -1,14 +1,28 @@
 // "Gatherly" app home for organizers: how full each event is, unmet demand, and advice. Data: GatherlyDashboardController.
+//
+// How it connects
+//   Where it is placed: the Lightning app page Gatherly_Home (flexipages/), the first tab of the "Gatherly" app that Event Organizers use.
+//   It is also exposed to App Builder (lightning__AppPage, lightning__HomePage). It is not used on the public site.
+//   It has no parent or child components; it is a whole screen. Shared pieces: c/gatherlyFonts and c/gatherlyTheme.
+//   Apex: GatherlyDashboardController.getDashboard() (read once on load and again on Refresh). It returns the totals (upcoming events, seats
+//   filled, capacity, demand, overflow, leads, pending VIP requests), one row per event (events published or started in the last 180 days
+//   or in the future, each with demand, advice text and a tone) and one summary per event type (byType). All advice wording and
+//   demand percentages are worked out in Apex; this file only formats them.
+//   "Demand" is Product2.Total_Demand__c: every seat anyone asked for (booked, VIP, pending, rejected and interested), so it can be larger
+//   than the capacity.
+//   Navigation (NavigationMixin): clicking an event name opens that Product2 record page; "New event" opens the new-Product2 form.
+//   Events: none fired to a parent.
 import { LightningElement } from 'lwc';
 import { NavigationMixin } from 'lightning/navigation';
 import { loadFonts } from 'c/gatherlyFonts';
 import getDashboard from '@salesforce/apex/GatherlyDashboardController.getDashboard';
 
+// Short date such as "12 Dec" for the event rows.
 const dateFmt = new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'short' });
 
 export default class GatherlyOrganizerDashboard extends NavigationMixin(LightningElement) {
-    data;
-    error;
+    data; // the whole answer from getDashboard()
+    error; // message shown in the red box when loading fails
     loading = true;
     scope = 'upcoming'; // upcoming | past
 
@@ -29,6 +43,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         }
     }
 
+    // The five headline figures across the top. The "People who wanted a seat" tile turns amber when demand beat the seats on offer.
     get tiles() {
         const d = this.data;
         if (!d) return [];
@@ -47,6 +62,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         ].map((t) => ({ ...t, className: `figure${t.accent ? ' figure--accent' : ''}` }));
     }
 
+    // The Upcoming / Past 6 months tabs (Apex sends about 180 days of past events). `pressed` feeds aria-pressed, which needs text.
     get scopeOptions() {
         return [
             { value: 'upcoming', label: 'Upcoming' },
@@ -58,6 +74,9 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         this.scope = evt.currentTarget.dataset.value;
     }
 
+    // One row per event for the chosen tab. The bar's scale is whichever is larger, capacity or demand, so that overflow past the venue's
+    // capacity can be drawn: filled seats from the left, a tick at the capacity, and an amber stretch beyond it for demand we could not seat.
+    // Past events are listed most recent first.
     get eventRows() {
         if (!this.data) return [];
         const rows = this.data.events.filter((e) => (this.scope === 'past' ? e.isPast : !e.isPast));
@@ -90,6 +109,8 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         return this.eventRows.length > 0;
     }
 
+    // One card per event type: its demand as a share of the seats offered and a short verdict (100% or more, 70% or more, or below).
+    // The type with the highest demand gets the "Most wanted" label.
     get typeCards() {
         if (!this.data) return [];
         const top = Math.max(...this.data.byType.map((t) => t.demandPct), 0);
@@ -112,6 +133,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         });
     }
 
+    // Open the event's own record page in the Salesforce app.
     openRecord(evt) {
         this[NavigationMixin.Navigate]({
             type: 'standard__recordPage',
@@ -119,6 +141,7 @@ export default class GatherlyOrganizerDashboard extends NavigationMixin(Lightnin
         });
     }
 
+    // Open the standard "New" form for events (Product2; the Gatherly event page layout shows the event fields).
     newEvent() {
         this[NavigationMixin.Navigate]({
             type: 'standard__objectPage',
