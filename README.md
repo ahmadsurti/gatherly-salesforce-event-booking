@@ -159,7 +159,7 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 
 **As an Event Organizer (app: Gatherly)**
 
-1. Create an Event Type, then an Event (Product) with times, venue, price and VIP Approvals switched on or off. Every event needs a venue (rows x seats per row, which sets the seats); there is no Venues tab in the app, so create a new one from the Venue field on the event form (New Venue).
+1. Create a Venue (rows x seats per row) and an Event Type, then an Event (Product) with times, venue, price and VIP Approvals switched on or off.
 2. Attach the event picture (1200 x 1500 px portrait; an optional 1920 x 1080 banner) and set the status to Published. Publishing needs a picture; it also invites interested Leads of the same event type.
 3. Watch bookings, leads and seat maps from the dashboard and record pages.
 4. Merge duplicate Leads, Contacts or Accounts from the Potential Duplicates panel on the record. The merge handler keeps the losing record's emails and phones in the "Other" fields; keep the record whose email or phone you want as the master.
