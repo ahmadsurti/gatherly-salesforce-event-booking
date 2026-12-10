@@ -67,6 +67,8 @@ import submitHelp from '@salesforce/apex/GatherlySiteController.submitHelp';
 import requestRefund from '@salesforce/apex/GatherlySiteController.requestRefund';
 import refundOffer from '@salesforce/apex/GatherlySiteController.refundOffer';
 import confirmRefund from '@salesforce/apex/GatherlySiteController.confirmRefund';
+import helpArticles from '@salesforce/apex/GatherlySiteController.helpArticles';
+import helpArticle from '@salesforce/apex/GatherlySiteController.helpArticle';
 import pulse from '@salesforce/apex/GatherlySiteController.pulse';
 import myBookings from '@salesforce/apex/GatherlySiteController.myBookings';
 import sendMyEventsLink from '@salesforce/apex/GatherlySiteController.sendMyEventsLink';
@@ -167,13 +169,19 @@ const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong
 export default class GatherlySite extends LightningElement {
     // ---------------------------------------------------------- state
     // `view` decides which block of gatherlySite.html is shown. The other fields belong to one view each; the comments say which.
-    view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | refund | done
+    view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | refund | help | done
     loading = true;
     error;
     events = [];
     shapes = {}; // picture url -> "tall" | "wide", measured once it loads
     heroArt = HERO_ART;
     activeFilters = []; // set by the filter bar (c-gatherly-filters)
+
+    // Help page (view help): the Knowledge articles guests may read, the search box text, and the article that is open
+    helpList = [];
+    helpQuery = '';
+    helpOpen;
+    helpLoading = false;
 
     // event page and booking form (views detail and book)
     event;
@@ -289,6 +297,11 @@ export default class GatherlySite extends LightningElement {
             this.openRefund(refundToken);
             return;
         }
+        if (params.has('help')) {
+            this.startCaptcha(); // the Help page links to the contact form, which needs the spam check
+            this.openHelp(params.get('help'));
+            return;
+        }
         const mineToken = params.get('mine');
         if (mineToken) {
             this.openMineLink(mineToken);
@@ -314,6 +327,12 @@ export default class GatherlySite extends LightningElement {
     /** After every render: the home page may have just opened with the page already scrolled (back from an event), so check the bar. */
     renderedCallback() {
         this.updateBarDock();
+        // the Help article text is rich text from Knowledge (cleaned of scripts when saved), put in by hand: lwc:dom="manual" cannot bind html
+        const answer = this.template.querySelector('.help__answer');
+        if (answer && this.helpOpen && answer.dataset.shown !== this.helpOpen.urlName) {
+            answer.innerHTML = this.helpOpen.answer || '';
+            answer.dataset.shown = this.helpOpen.urlName;
+        }
     }
 
     // The window scroll listener. An arrow property (not a method) so that the very same function can be removed in disconnectedCallback.
@@ -526,7 +545,7 @@ export default class GatherlySite extends LightningElement {
     }
     // Header highlight: Events stays on for every page except Contact and My events.
     get eventsNavClass() {
-        return `nav-link${this.view === 'contact' || this.view === 'mine' ? '' : ' nav-link--on'}`;
+        return `nav-link${this.view === 'contact' || this.view === 'mine' || this.view === 'help' ? '' : ' nav-link--on'}`;
     }
     get contactNavClass() {
         return `nav-link${this.view === 'contact' ? ' nav-link--on' : ''}`;
@@ -535,13 +554,22 @@ export default class GatherlySite extends LightningElement {
         return `nav-link${this.view === 'mine' ? ' nav-link--on' : ''}`;
     }
     get eventsNavCurrent() {
-        return this.view === 'contact' || this.view === 'mine' ? null : 'page';
+        return this.view === 'contact' || this.view === 'mine' || this.view === 'help' ? null : 'page';
     }
     get contactNavCurrent() {
         return this.view === 'contact' ? 'page' : null;
     }
     get mineNavCurrent() {
         return this.view === 'mine' ? 'page' : null;
+    }
+    get isHelpPage() {
+        return this.view === 'help';
+    }
+    get helpNavClass() {
+        return `nav-link${this.view === 'help' ? ' nav-link--on' : ''}`;
+    }
+    get helpNavCurrent() {
+        return this.view === 'help' ? 'page' : null;
     }
     get isPayLink() {
         return this.view === 'paylink';
@@ -648,6 +676,71 @@ export default class GatherlySite extends LightningElement {
     /** Any button that carries data-id (cards, "also coming up", My events, the done page) opens that event. */
     handleOpen(evt) {
         this.openEvent(evt.currentTarget.dataset.id);
+    }
+
+    // ------------------------------------------------------------ help (Knowledge articles)
+
+    /** Header "Help" (or ?help=<article name>): the list of articles, or one article when a name is given. Reads Knowledge through GatherlyHelp. */
+    async openHelp(urlName) {
+        clearInterval(this.timer);
+        this.flash = undefined;
+        this.link = undefined;
+        this.helpOpen = undefined;
+        this.helpQuery = '';
+        this.view = 'help';
+        this.helpLoading = true;
+        try {
+            if (!this.helpList.length) {
+                this.helpList = await helpArticles();
+            }
+            if (urlName) {
+                this.helpOpen = (await helpArticle({ urlName })) || undefined;
+            }
+        } catch (e) {
+            this.error = errorText(e);
+        }
+        this.helpLoading = false;
+        this.scrollTop();
+    }
+    handleHelpNav() {
+        this.openHelp();
+    }
+    handleHelpSearch(evt) {
+        this.helpQuery = evt.target.value;
+    }
+    async handleHelpPick(evt) {
+        const urlName = evt.currentTarget.dataset.url;
+        this.helpLoading = true;
+        try {
+            this.helpOpen = (await helpArticle({ urlName })) || undefined;
+        } catch (e) {
+            this.error = errorText(e);
+        }
+        this.helpLoading = false;
+        this.scrollTop();
+    }
+    handleHelpBack() {
+        this.helpOpen = undefined;
+        this.scrollTop();
+    }
+    /** "Still need help?": the contact form with "Help with a booking" already chosen. */
+    async handleHelpContact() {
+        await this.openContact();
+        this.enq = { ...this.enq, kind: 'help' };
+    }
+    /** The articles that match the search box (title or summary), grouped by topic in the order Registration, Payments, Technical. */
+    get helpGroups() {
+        const q = this.helpQuery.trim().toLowerCase();
+        const hits = this.helpList.filter((a) => !q || `${a.title} ${a.summary || ''}`.toLowerCase().includes(q));
+        return ['Registration', 'Payments', 'Technical']
+            .map((t) => ({ topic: t, articles: hits.filter((a) => a.topic === t) }))
+            .filter((g) => g.articles.length);
+    }
+    get helpNoResults() {
+        return !this.helpLoading && !this.helpGroups.length;
+    }
+    get helpNoneOpen() {
+        return !this.helpOpen;
     }
 
     /** Header "Contact": shows the contact form fresh. It makes sure the events are loaded, for its "Interested in" list. */

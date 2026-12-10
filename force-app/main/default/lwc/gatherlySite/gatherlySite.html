@@ -12,6 +12,7 @@
                         isContact   contact form
                         isPay       payment page (test buttons, or the real payment window)
                         isPayLink   pay page for an emailed VIP approval or waitlist offer
+                        isHelpPage  Help: Knowledge articles, search, one article
                         isMine      My events
                         isTicket    ticket page (what a QR code opens)
                         isRefund    refund confirmation page (the emailed link)
@@ -33,6 +34,7 @@
                 <nav class="nav" aria-label="Primary">
                     <button class={eventsNavClass} aria-current={eventsNavCurrent} onclick={goHome}>Events</button>
                     <button class={mineNavClass} aria-current={mineNavCurrent} onclick={openMine}>My events</button>
+                    <button class={helpNavClass} aria-current={helpNavCurrent} onclick={handleHelpNav}>Help</button>
                     <button class={contactNavClass} aria-current={contactNavCurrent} onclick={openContact}>Contact</button>
                 </nav>
                 <div class="nav nav--end">
@@ -615,6 +617,51 @@
             </template>
 
             <!-- ============ MY EVENTS (no login: this device's own bookings) ============ -->
+            <!-- ============ HELP (Knowledge articles) ============ -->
+            <!-- The list is grouped by topic and filtered by the search box (helpGroups in the js). Opening one shows its text, which is rich text
+                 cleaned by Salesforce when saved, rendered with lwc:dom="manual" (see renderedCallback). The last box leads to the contact form. -->
+            <template lwc:if={isHelpPage}>
+                <section class="form help">
+                    <template lwc:if={helpOpen}>
+                        <nav class="crumbs" aria-label="Breadcrumb">
+                            <button class="link" onclick={handleHelpBack}>Help</button>
+                            <span aria-current="page">{helpOpen.topic}</span>
+                        </nav>
+                        <h1 class="display display--sm">{helpOpen.title}</h1>
+                        <div class="help__answer" lwc:dom="manual"></div>
+                    </template>
+                    <template lwc:else>
+                        <header class="form__head">
+                            <p class="eyebrow">Gatherly</p>
+                            <h1 class="display display--sm">How can we <span class="accent-italic">help?</span></h1>
+                            <p class="muted">Answers to the questions we hear most.</p>
+                        </header>
+                        <label class="field field--wide">
+                            <span>Search the articles</span>
+                            <input class="input" type="search" value={helpQuery} oninput={handleHelpSearch} maxlength="80" />
+                        </label>
+                        <template for:each={helpGroups} for:item="g">
+                            <div key={g.topic} class="help__group">
+                                <h2 class="help__topic">{g.topic}</h2>
+                                <template for:each={g.articles} for:item="a">
+                                    <button key={a.urlName} class="help__item" data-url={a.urlName} onclick={handleHelpPick}>
+                                        <span class="help__title">{a.title}</span>
+                                        <span class="help__sum">{a.summary}</span>
+                                    </button>
+                                </template>
+                            </div>
+                        </template>
+                        <template lwc:if={helpNoResults}>
+                            <p class="muted">No article matches that. Try fewer words, or ask us below.</p>
+                        </template>
+                    </template>
+                    <div class="help__more">
+                        <p><b>Still need help?</b> Tell us about your booking and a support agent will reply by email.</p>
+                        <button class="btn btn-primary btn--sm" onclick={handleHelpContact}>Contact support</button>
+                    </div>
+                </section>
+            </template>
+
             <template lwc:if={isMine}>
                 <section class="form mine">
                     <header class="form__head">

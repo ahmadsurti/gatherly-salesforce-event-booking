@@ -72,17 +72,23 @@ Code: `GatherlyRefunds` (the rules, in one place), `GatherlyRefundsTest`, the `g
 
 Demo users come from `scripts/apex/create-support-users.apex`. The developer org has only two Service Cloud seats, held by the two demo agents. Switching a user on needs the **Service Cloud User** licence.
 
-## 8. Agent tools
+## 8. Knowledge and the Help page
+
+Staff write articles in Knowledge (console app: Knowledge tab). Each article has a **Topic** (Registration, Payments or Technical), a **Summary** and an **Answer** (rich text), and a **Show On Website** tick. Publish it and, with the tick on, it appears on the site under **Help**, grouped by topic, with a search box and a "Contact support" button that opens the contact form on "Help with a booking". An article without the tick is internal: agents find it in the console and attach it to cases, guests never see it. Archiving or unticking takes it off the site.
+
+Code: `GatherlyHelp` reads Knowledge for guests with `WITH SYSTEM_MODE` (a guest otherwise sees no article); `GatherlySiteController.helpArticles` and `helpArticle` hand it to the site; the Help view lives in `gatherlySite`. `scripts/apex/seed-help-articles.apex` publishes ten starter articles (nine public, one internal for agents). The site also opens an article by link: `?help=<article url name>`.
+
+## 9. Agent tools
 
 Console app **Gatherly Support**, seven quick texts (greeting, where is my ticket, seat hold, waitlist, refund policy, refund done, closing), three reports and the **Support Overview** dashboard in the folder *Gatherly Support*.
 
-## 9. Things only a person can do (not in the repo)
+## 10. Things only a person can do (not in the repo)
 
 1. Click the verification link Salesforce emailed to the support inbox (Email-to-Case routing address), then in Gmail forward that inbox to the Salesforce-generated address shown on the routing address.
 2. Set agents to **Gatherly Available** in the console utility bar to receive work.
 3. Return refunded money in the Razorpay dashboard and mark it returned.
-4. Knowledge (public help pages) needs *Enable Lightning Knowledge* in Setup, which cannot be undone.
+4. **Knowledge User** (a tick on the user record) is needed to write or read articles in the console. A Developer Edition has one seat, held by the admin, so the two demo agents cannot open Knowledge in the console (the website Help page does not need it). A production org needs a Knowledge licence per agent. Enabling Lightning Knowledge in Setup was done once and cannot be undone.
 
-## 10. Reading order
+## 11. Reading order
 
-`GatherlyCases` > `GatherlyCaseTrigger` > `GatherlyOmni` > `GatherlyRefunds`, each with its test. Settings (assignment rule, escalation rule, entitlements, business hours, Email-to-Case) are metadata: `assignmentRules`, `escalationRules`, `entitlementProcesses`, `settings/`.
+`GatherlyCases` > `GatherlyCaseTrigger` > `GatherlyOmni` > `GatherlyRefunds` > `GatherlyHelp`, each with its test. Settings (assignment rule, escalation rule, entitlements, business hours, Email-to-Case) are metadata: `assignmentRules`, `escalationRules`, `entitlementProcesses`, `settings/`.

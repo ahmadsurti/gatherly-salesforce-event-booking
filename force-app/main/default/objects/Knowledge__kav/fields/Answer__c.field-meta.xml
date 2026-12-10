@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Answer__c</fullName>
+    <label>Answer</label>
+    <inlineHelpText>The article text guests read on the website Help page and agents read in the console.</inlineHelpText>
+    <type>Html</type>
+    <length>32768</length>
+    <visibleLines>25</visibleLines>
+</CustomField>

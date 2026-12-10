@@ -52,7 +52,7 @@ Apex never sends emails. It sets a field, and a record-triggered flow sends a wo
 - `lwc/gatherlyTheme` (shared CSS), `lwc/gatherlyFonts` (shared font loader), `lwc/gatherlyMark` (the logo).
 
 **Step 5b: support (Service Cloud)**
-Read [SERVICE_CLOUD.md](SERVICE_CLOUD.md), then `GatherlyCases` (case rules, entitlement choice), `GatherlyCaseTrigger`, `GatherlyOmni` (Omni-Channel routing) and `GatherlyRefunds` (refunds, console and guest). `lwc/gatherlyRefundAction` is the console button.
+Read [SERVICE_CLOUD.md](SERVICE_CLOUD.md), then `GatherlyCases` (case rules, entitlement choice), `GatherlyCaseTrigger`, `GatherlyOmni` (Omni-Channel routing) and `GatherlyRefunds` (refunds, console and guest) and `GatherlyHelp` (the Help page, from Knowledge). `lwc/gatherlyRefundAction` is the console button.
 
 **Step 6: tests (`classes/*Test.cls`)**
 Read `GatherlyServiceTest` after `GatherlyService`; the tests show how each rule is used.

@@ -1753,3 +1753,15 @@ textarea.input {
     padding: 6px 0;
     cursor: pointer;
 }
+
+/* === HELP PAGE (Knowledge articles) === */
+.help__group { margin-top: 28px; }
+.help__topic { font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted, #5a6478); margin: 0 0 8px; }
+.help__item { display: flex; flex-direction: column; gap: 2px; width: 100%; text-align: left; padding: 14px 16px; margin-bottom: 8px; background: #fff; border: 1px solid rgba(20, 20, 19, 0.12); border-radius: 14px; cursor: pointer; font: inherit; color: inherit; }
+.help__item:hover, .help__item:focus-visible { border-color: currentColor; }
+.help__title { font-weight: 700; }
+.help__sum { font-size: 0.9rem; opacity: 0.7; }
+.help__answer { margin-top: 16px; line-height: 1.65; }
+.help__answer p, .help__answer ul, .help__answer ol { margin: 0 0 12px; }
+.help__more { margin-top: 36px; padding: 18px; border-radius: 14px; background: rgba(20, 20, 19, 0.04); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.help__more p { margin: 0; }

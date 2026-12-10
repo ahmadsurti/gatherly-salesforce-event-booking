@@ -294,6 +294,20 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    // ---- Help page (Knowledge)
+
+    /** The Help page list: every article guests may read, without its text. Called by gatherlySite. */
+    @AuraEnabled
+    public static List<GatherlyHelp.Article> helpArticles() {
+        return GatherlyHelp.articles();
+    }
+
+    /** One Help article with its text, or null when it does not exist for guests. Called by gatherlySite. */
+    @AuraEnabled
+    public static GatherlyHelp.Article helpArticle(String urlName) {
+        return GatherlyHelp.article(urlName);
+    }
+
     // ---- Refunds (My events)
 
     /** Step 1 of a guest refund: asks for the people to be refunded; a confirmation link goes to the booker's email. Called by gatherlySite (My events). */
