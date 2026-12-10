@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>Tickets</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>Your tickets are in the confirmation email we sent after payment. You can also open My events on the Gatherly website, tap Send me a link, and use the link we email to you: it lists every booking made with your email address.</message>
+    <name>Where is my ticket</name>
+</QuickText>

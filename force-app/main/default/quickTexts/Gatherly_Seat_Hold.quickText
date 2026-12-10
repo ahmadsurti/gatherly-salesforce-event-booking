@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>Tickets</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>Seats are held for 7 minutes while you pay. If the hold ended before you paid, the seats went back on sale. If they are still free, paying from the same page still confirms them. If they are gone you are never charged twice: any payment that could not be matched is refunded in full.</message>
+    <name>Seat hold ended</name>
+</QuickText>

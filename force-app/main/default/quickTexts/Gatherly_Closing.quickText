@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>General</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>I am closing this case now. If anything is still not right, just reply to this email and it will be reopened.</message>
+    <name>Closing</name>
+</QuickText>

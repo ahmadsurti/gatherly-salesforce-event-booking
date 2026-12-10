@@ -40,7 +40,7 @@ public without sharing class GatherlyMine {
         public String seatLabels;
         @AuraEnabled
         public Boolean isVip;
-        // CONFIRMED | OFFER | APPROVED | HOLD | WAITLIST | REQUESTED | EXPIRED | REJECTED
+        // CONFIRMED | OFFER | APPROVED | HOLD | WAITLIST | REQUESTED | EXPIRED | REJECTED | REFUNDED
         @AuraEnabled
         public String status;
         @AuraEnabled
@@ -51,6 +51,8 @@ public without sharing class GatherlyMine {
         public String payToken; // when there is a live pay link to open
         @AuraEnabled
         public String ticketToken; // when confirmed
+        @AuraEnabled
+        public Boolean canRefund; // confirmed, the event has not started and someone is left to refund
         @AuraEnabled
         public List<Person> people = new List<Person>();
     }
@@ -67,6 +69,8 @@ public without sharing class GatherlyMine {
         public Boolean isBooker;
         @AuraEnabled
         public Boolean hasEmail; // a person with an email was sent their own ticket
+        @AuraEnabled
+        public Boolean refunded; // this person's ticket was refunded (it no longer works)
     }
 
     public class Mine {
@@ -175,7 +179,7 @@ public without sharing class GatherlyMine {
         }
         Map<Id, List<Attendee__c>> crowd = new Map<Id, List<Attendee__c>>();
         for (Attendee__c a : [
-            SELECT Booking__c, Position__c, First_Name__c, Last_Name__c, Email__c, Seat_Label__c, Ticket_Token__c
+            SELECT Booking__c, Position__c, First_Name__c, Last_Name__c, Email__c, Seat_Label__c, Ticket_Token__c, Refunded_On__c
             FROM Attendee__c WHERE Booking__c IN :ids WITH SYSTEM_MODE ORDER BY Position__c ASC
         ]) {
             if (!crowd.containsKey(a.Booking__c)) {
@@ -203,10 +207,21 @@ public without sharing class GatherlyMine {
                 p.name = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();
                 p.ticketNumber = a.Seat_Label__c;
                 // a ticket link is handed out only once the booking is confirmed
-                p.ticketToken = b.status == 'CONFIRMED' ? a.Ticket_Token__c : null;
+                p.refunded = a.Refunded_On__c != null;
+                p.ticketToken = b.status == 'CONFIRMED' && !p.refunded ? a.Ticket_Token__c : null;
                 p.isBooker = a.Position__c == 1;
                 p.hasEmail = a.Email__c != null;
                 b.people.add(p);
+            }
+            // a refund can be asked for while the booking is confirmed, the event is ahead and someone still holds a valid ticket
+            b.canRefund = b.status == 'CONFIRMED' && !b.eventOver && b.people.size() > 0;
+            Boolean anyLeft = false;
+            for (Person p : b.people) {
+                anyLeft = anyLeft || p.refunded != true;
+            }
+            b.canRefund = b.canRefund && anyLeft;
+            if (!b.people.isEmpty() && b.people[0].refunded == true) {
+                b.ticketToken = null; // the booker's own ticket was refunded
             }
             out.add(b);
         }
@@ -240,6 +255,8 @@ public without sharing class GatherlyMine {
             b.status = 'REQUESTED';
         } else if (o.StageName == 'Rejected') {
             b.status = 'REJECTED';
+        } else if (o.StageName == 'Refunded') {
+            b.status = 'REFUNDED';
         } else {
             b.status = 'EXPIRED';
         }

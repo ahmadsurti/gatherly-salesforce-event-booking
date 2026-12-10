@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>Refunds</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>Your refund has been issued to your original payment method. Banks usually take 5 to 7 working days to show it. Reply to this email if you do not see it after that.</message>
+    <name>Refund issued</name>
+</QuickText>

@@ -21,7 +21,8 @@
  *     pay links      payInfo, startVipCheckout, requestAgain
  *     ticket         ticket
  *     My events      myBookings, sendMyEventsLink, openMyEventsLink
- *     contact form   captchaSiteKey, submitEnquiry
+ *     refunds        requestRefund (My events, emails the booker a link), refundOffer and confirmRefund (the refund page, ?refund=token)
+ *     contact form   captchaSiteKey, submitEnquiry (a question: makes a Lead), submitHelp (help with a booking: makes a support Case)
  *
  * Views (the `view` field; each one is a block in gatherlySite.html)
  *   list      home: headline, filters, event cards. The start screen (goHome).
@@ -32,7 +33,8 @@
  *   done      end screens: confirmed, request sent, on the waitlist, and special cases chosen by `flash` (afterPayment, handleLinkPay).
  *   mine      My events: the bookings this device holds secrets for (openMine, openMineLink).
  *   ticket    one person's ticket, the page a QR code opens (?ticket=token) (openTicket).
- *   contact   enquiry form with a Cloudflare Turnstile spam check (openContact).
+ *   refund    confirm a refund from the emailed link (?refund=token) (openRefund, handleRefundConfirm).
+ *   contact   one form with two choices: a question or event idea (a Lead) or help with a booking (a Case), both behind a Cloudflare Turnstile spam check (openContact).
  * State that works across views: header hide on scroll (navHidden), the floating filter bar (barPast), the live seat-number checks
  * (pulseTimer), the payment hold countdown (secondsLeft, timer) and the payment window (rzpOpen).
  *
@@ -61,6 +63,10 @@ import paymentStatus from '@salesforce/apex/GatherlySiteController.paymentStatus
 import RAZORPAY_PAGE from '@salesforce/resourceUrl/GatherlyRazorpay';
 import captchaSiteKey from '@salesforce/apex/GatherlySiteController.captchaSiteKey';
 import submitEnquiry from '@salesforce/apex/GatherlySiteController.submitEnquiry';
+import submitHelp from '@salesforce/apex/GatherlySiteController.submitHelp';
+import requestRefund from '@salesforce/apex/GatherlySiteController.requestRefund';
+import refundOffer from '@salesforce/apex/GatherlySiteController.refundOffer';
+import confirmRefund from '@salesforce/apex/GatherlySiteController.confirmRefund';
 import pulse from '@salesforce/apex/GatherlySiteController.pulse';
 import myBookings from '@salesforce/apex/GatherlySiteController.myBookings';
 import sendMyEventsLink from '@salesforce/apex/GatherlySiteController.sendMyEventsLink';
@@ -161,7 +167,7 @@ const errorText = (e) => e?.body?.message || e?.message || 'Something went wrong
 export default class GatherlySite extends LightningElement {
     // ---------------------------------------------------------- state
     // `view` decides which block of gatherlySite.html is shown. The other fields belong to one view each; the comments say which.
-    view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | done
+    view = 'list'; // list | detail | book | pay | paylink | ticket | contact | mine | refund | done
     loading = true;
     error;
     events = [];
@@ -232,8 +238,18 @@ export default class GatherlySite extends LightningElement {
     // payment page: seconds left of the seat hold (timer redraws it every second)
     secondsLeft = 0;
     timer;
+    // refunds: the panel open on a My events card (refundKey = that booking's secret), the tickets ticked, and the confirmation page (view refund)
+    refundKey;
+    refundPick = [];
+    refundBusy = false;
+    refundError;
+    refundSentTo; // the booker's email once the confirmation link has been sent
+    refundOfferData;
+    refundResult;
+    refundToken;
+
     // contact form (view contact) and its spam check
-    enq = { firstName: '', lastName: '', email: '', phone: '', company: '', message: '', eventId: '', website: '' };
+    enq = { kind: 'question', reference: '', topic: '', firstName: '', lastName: '', email: '', phone: '', company: '', message: '', eventId: '', website: '' };
     enqErrors = {};
     enqSent = false;
     enqError;
@@ -266,6 +282,11 @@ export default class GatherlySite extends LightningElement {
         const ticketToken = params.get('ticket');
         if (ticketToken) {
             this.openTicket(ticketToken);
+            return;
+        }
+        const refundToken = params.get('refund');
+        if (refundToken) {
+            this.openRefund(refundToken);
             return;
         }
         const mineToken = params.get('mine');
@@ -496,6 +517,9 @@ export default class GatherlySite extends LightningElement {
     }
     get isContact() {
         return this.view === 'contact';
+    }
+    get isRefund() {
+        return this.view === 'refund';
     }
     get isMine() {
         return this.view === 'mine';
@@ -1043,6 +1067,35 @@ export default class GatherlySite extends LightningElement {
             this.events.map((e) => ({ value: e.id, label: e.name, selected: e.id === this.enq.eventId }))
         );
     }
+    /** The choice at the top of the contact form: 'help' shows the booking reference and topic, and sends a support Case instead of a Lead. */
+    get isHelp() {
+        return this.enq.kind === 'help';
+    }
+    get kindOptions() {
+        return [
+            { value: 'question', label: 'A question or an event idea', selected: !this.isHelp },
+            { value: 'help', label: 'Help with a booking', selected: this.isHelp }
+        ];
+    }
+    get topicOptions() {
+        return [['', 'Not sure'], ['Payments', 'Payment or refund'], ['Registration', 'My ticket or booking'], ['Technical', 'The website or something else']].map(([value, label]) => ({
+            value, label, selected: this.enq.topic === value
+        }));
+    }
+    get isOptionalMessage() {
+        return !this.isHelp;
+    }
+    get contactTitle() {
+        return this.isHelp ? 'Get help' : 'Get in touch';
+    }
+    get contactLede() {
+        return this.isHelp
+            ? 'Tell us what went wrong with your booking, ticket or payment. Add the booking reference from your email if you have it.'
+            : 'Questions, a group booking, or an event you would like us to run? Tell us and we will reply.';
+    }
+    get enqMessageClass() {
+        return `input${this.enqErrors.message ? ' input--error' : ''}`;
+    }
     get enqEmailClass() {
         return `input${this.enqErrors.email ? ' input--error' : ''}`;
     }
@@ -1092,6 +1145,7 @@ export default class GatherlySite extends LightningElement {
         if (!g.firstName.trim()) errors.firstName = 'Enter your first name.';
         if (!g.lastName.trim()) errors.lastName = 'Enter your last name.';
         if (!EMAIL.test(g.email.trim())) errors.email = 'Enter a valid email, like name@company.com.';
+        if (this.isHelp && !g.message.trim()) errors.message = 'Tell us what you need help with.';
         this.enqErrors = errors;
         if (Object.keys(errors).length) return;
         this.submitting = true;
@@ -1101,13 +1155,12 @@ export default class GatherlySite extends LightningElement {
                 this.enqError = "We couldn't confirm you're human yet. Please wait a moment and try again, or reload the page.";
                 return;
             }
-            await submitEnquiry({
-                guest: { firstName: g.firstName.trim(), lastName: g.lastName.trim(), email: g.email.trim(), phone: g.phone.trim(), company: g.company.trim() },
-                eventId: g.eventId || null,
-                message: g.message,
-                captchaToken: this.captchaToken,
-                website: g.website
-            });
+            const guest = { firstName: g.firstName.trim(), lastName: g.lastName.trim(), email: g.email.trim(), phone: g.phone.trim(), company: g.company.trim() };
+            if (this.isHelp) {
+                await submitHelp({ guest, reference: g.reference.trim(), topic: g.topic, message: g.message, captchaToken: this.captchaToken, website: g.website });
+            } else {
+                await submitEnquiry({ guest, eventId: g.eventId || null, message: g.message, captchaToken: this.captchaToken, website: g.website });
+            }
             this.enqSent = true;
             this.scrollTop();
         } catch (e) {
@@ -1534,6 +1587,9 @@ export default class GatherlySite extends LightningElement {
             key: b.manageToken, eventId: b.eventId, name: b.eventName, when, venue: b.venue, tickets, reference: b.reference,
             label: '', detail: '', tone: 'status', payToken: b.payToken, ticketToken: b.ticketToken
         };
+        card.canRefund = Boolean(b.canRefund);
+        card.refundOpen = card.canRefund && this.refundKey === b.manageToken;
+        card.refundSent = card.refundOpen && Boolean(this.refundSentTo);
         switch (b.status) {
             case 'CONFIRMED':
                 card.label = 'Confirmed';
@@ -1566,6 +1622,10 @@ export default class GatherlySite extends LightningElement {
             case 'REJECTED':
                 card.label = 'Not approved';
                 break;
+            case 'REFUNDED':
+                card.label = 'Refunded';
+                card.detail = 'These tickets were refunded. The money goes back to the card or account you paid with.';
+                break;
             default:
                 card.label = 'Expired';
                 card.detail = b.eventOver ? '' : 'This one ran out before it was paid.';
@@ -1573,10 +1633,13 @@ export default class GatherlySite extends LightningElement {
         card.people = (b.people || []).map((p, i) => ({
             key: `${b.manageToken}-${i}`,
             name: p.name,
-            line: [p.isBooker ? 'you' : '', p.ticketNumber ? `ticket ${p.ticketNumber}` : ''].filter(Boolean).join(' · '),
+            line: [p.isBooker ? 'you' : '', p.ticketNumber ? `ticket ${p.ticketNumber}` : '', p.refunded ? 'refunded' : ''].filter(Boolean).join(' · '),
             ticketToken: p.ticketToken,
-            hasTicket: Boolean(p.ticketToken)
+            hasTicket: Boolean(p.ticketToken),
+            refunded: Boolean(p.refunded),
+            picked: this.refundPick.includes(p.ticketToken)
         }));
+        card.refundPeople = card.people.filter((p) => p.hasTicket);
         card.showPeople = card.people.length > 1;
         card.hasPay = Boolean(b.payToken);
         card.hasTicket = Boolean(b.ticketToken) && !card.showPeople;
@@ -1606,6 +1669,76 @@ export default class GatherlySite extends LightningElement {
     handleMineTicket(evt) {
         this.openTicket(evt.currentTarget.dataset.token);
     }
+    // ---- refunds on My events: tick people, then "Email me a confirmation link" (requestRefund). The refund itself waits for that link.
+    handleRefundOpen(evt) {
+        this.refundKey = this.refundKey === evt.currentTarget.dataset.key ? undefined : evt.currentTarget.dataset.key;
+        this.refundPick = [];
+        this.refundError = undefined;
+        this.refundSentTo = undefined;
+    }
+    handleRefundPick(evt) {
+        const t = evt.target.dataset.token;
+        this.refundPick = evt.target.checked ? [...this.refundPick, t] : this.refundPick.filter((x) => x !== t);
+    }
+    get refundNothingPicked() {
+        return this.refundPick.length === 0;
+    }
+    async handleRefundRequest() {
+        this.refundBusy = true;
+        this.refundError = undefined;
+        try {
+            await requestRefund({ manageToken: this.refundKey, ticketTokens: this.refundPick });
+            this.refundSentTo = this.mineRows.find((b) => b.manageToken === this.refundKey)?.guestEmail;
+        } catch (e) {
+            this.refundError = errorText(e);
+        } finally {
+            this.refundBusy = false;
+        }
+    }
+
+    // ---- the refund page, opened by the emailed link (?refund=token): shows what will be refunded, and Confirm does it
+    async openRefund(token) {
+        this.refundToken = token;
+        this.view = 'refund';
+        this.refundBusy = true;
+        this.refundError = undefined;
+        this.refundResult = undefined;
+        window.history.replaceState(null, '', window.location.pathname); // keep the secret out of the address bar
+        try {
+            this.refundOfferData = await refundOffer({ token });
+        } catch (e) {
+            this.refundOfferData = undefined;
+            this.refundError = errorText(e);
+        } finally {
+            this.refundBusy = false;
+        }
+    }
+    async handleRefundConfirm() {
+        this.refundBusy = true;
+        this.refundError = undefined;
+        try {
+            this.refundResult = await confirmRefund({ token: this.refundToken });
+            this.refundOfferData = undefined;
+        } catch (e) {
+            this.refundError = errorText(e);
+        } finally {
+            this.refundBusy = false;
+        }
+    }
+    get refundAmountText() {
+        return this.refundOfferData ? `INR ${Number(this.refundOfferData.amount).toFixed(2)}` : '';
+    }
+    get refundPeopleText() {
+        return (this.refundOfferData?.people || []).join(', ');
+    }
+    get refundWhen() {
+        const d = this.refundOfferData?.eventStart ? new Date(this.refundOfferData.eventStart) : null;
+        return d ? `${longDate.format(d)}, ${timeFmt.format(d)}` : '';
+    }
+    goMineFromRefund() {
+        this.openMine();
+    }
+
     handleMineAsk(evt) {
         this.mineAsk = evt.target.value;
         this.mineAskError = undefined;

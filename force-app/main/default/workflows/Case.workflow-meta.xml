@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Workflow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <alerts>
+        <fullName>Gatherly_Case_SLA_Warning</fullName>
+        <description>Tells the case owner a support deadline is close</description>
+        <protected>false</protected>
+        <recipients>
+            <type>owner</type>
+        </recipients>
+        <senderAddress>abdullahsurti69@gmail.com</senderAddress>
+        <senderType>OrgWideEmailAddress</senderType>
+        <template>Gatherly_Emails/Gatherly_Case_Sla_Warning</template>
+    </alerts>
+    <alerts>
+        <fullName>Gatherly_Case_SLA_Missed</fullName>
+        <description>Tells the support manager a support deadline was missed</description>
+        <protected>false</protected>
+        <recipients>
+            <recipient>ahmadsurti.py.1dbdeb539cda@agentforce.com</recipient>
+            <type>user</type>
+        </recipients>
+        <senderAddress>abdullahsurti69@gmail.com</senderAddress>
+        <senderType>OrgWideEmailAddress</senderType>
+        <template>Gatherly_Emails/Gatherly_Case_Sla_Missed</template>
+    </alerts>
+    <fieldUpdates>
+        <fullName>Gatherly_Case_Mark_Escalated</fullName>
+        <description>A missed deadline marks the case Escalated</description>
+        <field>Status</field>
+        <literalValue>Escalated</literalValue>
+        <name>Mark case Escalated</name>
+        <notifyAssignee>false</notifyAssignee>
+        <operation>Literal</operation>
+        <protected>false</protected>
+        <reevaluateOnChange>false</reevaluateOnChange>
+    </fieldUpdates>
+</Workflow>

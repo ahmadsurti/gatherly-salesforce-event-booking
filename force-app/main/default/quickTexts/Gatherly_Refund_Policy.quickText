@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>Refunds</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>You can ask for a full refund of any ticket at any time before the event starts. A refund goes back to the original payment method and normally reaches your account within 5 to 7 working days. The seat goes back on sale straight away, and each person on a booking can be refunded on their own.</message>
+    <name>Refund policy</name>
+</QuickText>

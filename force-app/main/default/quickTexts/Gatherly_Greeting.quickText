@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>General</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>Hi {!Case.Contact}, thanks for contacting Gatherly. I am looking into this now.</message>
+    <name>Greeting</name>
+</QuickText>

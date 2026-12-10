@@ -1,0 +1,1 @@
+<?xml version="1.0" encoding="UTF-8"?><CustomField xmlns="http://soap.sforce.com/2006/04/metadata"><fullName>Refunded_On__c</fullName><label>Refunded On</label><inlineHelpText>When this person's ticket was refunded. A refunded ticket is void and its seat is back on sale.</inlineHelpText><type>DateTime</type></CustomField>

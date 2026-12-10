@@ -14,6 +14,7 @@
                         isPayLink   pay page for an emailed VIP approval or waitlist offer
                         isMine      My events
                         isTicket    ticket page (what a QR code opens)
+                        isRefund    refund confirmation page (the emailed link)
                         isDone      end screens after a booking, a request or a payment
           footer
           spam check frame (Cloudflare Turnstile), outside main
@@ -439,19 +440,27 @@
                     <template lwc:if={enqSent}>
                         <p class="eyebrow">Message sent</p>
                         <h1 class="display display--md">Thanks, <span class="accent-italic">we have it.</span></h1>
-                        <p class="lede">Our team will get back to you at {enq.email}.</p>
+                        <p class="lede">Our team will get back to you at {enq.email}.<template lwc:if={isHelp}> We have opened a support case and sent a confirmation to that address.</template></p>
                         <div class="actions actions--start">
                             <button class="btn btn-primary" onclick={goHome}>See all events</button>
                         </div>
                     </template>
                     <template lwc:else>
-                        <!-- The contact form creates a Lead (submitEnq in the js) and is protected by the spam check frame at the bottom of this file. -->
+                        <!-- The contact form creates a Lead for a question and a support Case for help with a booking (submitEnq in the js) and is protected by the spam check frame at the bottom of this file. -->
                         <header class="form__head">
                             <p class="eyebrow">Gatherly</p>
-                            <h1 class="display display--sm">Get in touch</h1>
-                            <p class="muted">Questions, a group booking, or an event you would like us to run? Tell us and we will reply.</p>
+                            <h1 class="display display--sm">{contactTitle}</h1>
+                            <p class="muted">{contactLede}</p>
                         </header>
                         <div class="fields">
+                            <label class="field field--wide">
+                                <span>What do you need?</span>
+                                <select class="input" name="kind" onchange={handleEnqInput}>
+                                    <template for:each={kindOptions} for:item="o">
+                                        <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                    </template>
+                                </select>
+                            </label>
                             <label class="field">
                                 <span>First name</span>
                                 <input class={enqFirstClass} name="firstName" value={enq.firstName} oninput={handleEnqInput} autocomplete="given-name" maxlength="40" required />
@@ -471,21 +480,38 @@
                                 <span>Phone <em>optional</em></span>
                                 <input class="input" name="phone" type="tel" value={enq.phone} oninput={handleEnqInput} autocomplete="tel" maxlength="20" />
                             </label>
-                            <label class="field">
-                                <span>Company <em>optional</em></span>
-                                <input class="input" name="company" value={enq.company} oninput={handleEnqInput} autocomplete="organization" maxlength="120" />
-                            </label>
-                            <label class="field">
-                                <span>Interested in <em>optional</em></span>
-                                <select class="input" name="eventId" onchange={handleEnqInput}>
-                                    <template for:each={eventOptions} for:item="o">
-                                        <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
-                                    </template>
-                                </select>
-                            </label>
+                            <template lwc:if={isHelp}>
+                                <label class="field">
+                                    <span>Booking reference <em>optional</em></span>
+                                    <input class="input" name="reference" value={enq.reference} oninput={handleEnqInput} placeholder="GTH-00012" maxlength="20" />
+                                </label>
+                                <label class="field">
+                                    <span>It is about</span>
+                                    <select class="input" name="topic" onchange={handleEnqInput}>
+                                        <template for:each={topicOptions} for:item="o">
+                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                        </template>
+                                    </select>
+                                </label>
+                            </template>
+                            <template lwc:else>
+                                <label class="field">
+                                    <span>Company <em>optional</em></span>
+                                    <input class="input" name="company" value={enq.company} oninput={handleEnqInput} autocomplete="organization" maxlength="120" />
+                                </label>
+                                <label class="field">
+                                    <span>Interested in <em>optional</em></span>
+                                    <select class="input" name="eventId" onchange={handleEnqInput}>
+                                        <template for:each={eventOptions} for:item="o">
+                                            <option key={o.value} value={o.value} selected={o.selected}>{o.label}</option>
+                                        </template>
+                                    </select>
+                                </label>
+                            </template>
                             <label class="field field--wide">
-                                <span>Message <em>optional</em></span>
-                                <textarea class="input" name="message" rows="4" maxlength="1000" value={enq.message} oninput={handleEnqInput}></textarea>
+                                <span>Message<template lwc:if={isOptionalMessage}> <em>optional</em></template></span>
+                                <textarea class={enqMessageClass} name="message" rows="4" maxlength="1000" value={enq.message} oninput={handleEnqInput}></textarea>
+                                <template lwc:if={enqErrors.message}><small>{enqErrors.message}</small></template>
                             </label>
                             <!-- Honeypot: hidden from people, but bots fill it. The server drops a message that has it filled. -->
                             <label class="hp" aria-hidden="true">Leave this empty<input name="website" tabindex="-1" autocomplete="off" value={enq.website} oninput={handleEnqInput} /></label>
@@ -643,6 +669,28 @@
                                             </template>
                                         </ul>
                                     </template>
+                                    <!-- Refund: tick who to refund, then a confirmation link goes to the booker's email. Nothing is refunded before that link is opened. -->
+                                    <template lwc:if={c.refundOpen}>
+                                        <div class="refundbox">
+                                            <template lwc:if={c.refundSent}>
+                                                <p class="lede">We emailed a link to {refundSentTo}. Open it within 30 minutes and press Confirm to finish the refund.</p>
+                                            </template>
+                                            <template lwc:else>
+                                                <p class="muted">Who should be refunded? Each ticket is refunded in full to the card or account it was paid with.</p>
+                                                <ul class="refundbox__list">
+                                                    <template for:each={c.refundPeople} for:item="p">
+                                                        <li key={p.key}>
+                                                            <label class="refundbox__row"><input type="checkbox" data-token={p.ticketToken} checked={p.picked} onchange={handleRefundPick} /> {p.name} <span class="mine__person-line">{p.line}</span></label>
+                                                        </li>
+                                                    </template>
+                                                </ul>
+                                                <template lwc:if={refundError}><p class="alert" role="alert">{refundError}</p></template>
+                                                <div class="actions actions--start">
+                                                    <button class="btn btn-primary btn--sm" onclick={handleRefundRequest} disabled={refundNothingPicked}>Email me a confirmation link</button>
+                                                </div>
+                                            </template>
+                                        </div>
+                                    </template>
                                     <!-- Pay now appears for a held offer or an approved VIP request. Open ticket appears for a single confirmed ticket. -->
                                     <div class="actions actions--start">
                                         <template lwc:if={c.hasPay}>
@@ -650,6 +698,9 @@
                                         </template>
                                         <template lwc:if={c.hasTicket}>
                                             <button class="btn btn-primary btn--sm" data-token={c.ticketToken} onclick={handleMineTicket}>Open ticket</button>
+                                        </template>
+                                        <template lwc:if={c.canRefund}>
+                                            <button class="btn btn-ghost btn--sm" data-key={c.key} onclick={handleRefundOpen}>Refund tickets</button>
                                         </template>
                                         <button class="btn btn-ghost btn--sm" data-id={c.eventId} onclick={handleOpen}>View event</button>
                                     </div>
@@ -714,6 +765,36 @@
             </template>
 
             <!-- ============ TICKET (opened by the QR code) ============ -->
+            <!-- ============ REFUND (the page the confirmation email opens) ============ -->
+            <template lwc:if={isRefund}>
+                <section class="form">
+                    <header class="form__head">
+                        <p class="eyebrow">Gatherly</p>
+                        <h1 class="display display--sm">Confirm your refund</h1>
+                    </header>
+                    <template lwc:if={refundBusy}><p class="muted" aria-busy="true">One moment…</p></template>
+                    <template lwc:if={refundError}><p class="alert" role="alert">{refundError}</p></template>
+                    <template lwc:if={refundOfferData}>
+                        <p class="lede">You are about to refund {refundPeopleText} for <strong>{refundOfferData.eventName}</strong> ({refundWhen}), booking {refundOfferData.reference}.</p>
+                        <dl class="facts facts--review">
+                            <div><dt>Refund</dt><dd class="num">{refundAmountText}</dd></div>
+                            <div><dt>Goes back to</dt><dd>The way you paid</dd></div>
+                        </dl>
+                        <p class="muted">The refunded tickets stop working and their seats go back on sale. This cannot be undone.</p>
+                        <div class="actions actions--start">
+                            <button class="btn btn-primary" onclick={handleRefundConfirm} disabled={refundBusy}>Confirm refund</button>
+                            <button class="btn btn-ghost" onclick={goMineFromRefund}>Keep my tickets</button>
+                        </div>
+                    </template>
+                    <template lwc:if={refundResult}>
+                        <p class="lede">Done: {refundResult.text} refunded. We have emailed you a receipt. The money usually shows in your account within 5 to 7 working days.</p>
+                        <div class="actions actions--start">
+                            <button class="btn btn-primary" onclick={goMineFromRefund}>Back to My events</button>
+                        </div>
+                    </template>
+                </section>
+            </template>
+
             <template lwc:if={isTicket}>
                 <section class="pass-wrap">
                     <!-- The ticket page has four states: loading, valid, void (booking cancelled or expired) and invalid (unknown link). -->

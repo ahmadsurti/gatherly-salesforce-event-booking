@@ -36,6 +36,7 @@ Gatherly is an event-booking platform built entirely on Salesforce. Events are `
 | **Add to calendar** | `GatherlyCalendar` builds the Google Calendar and map links and serves a `.ics` file (Apple Calendar, Outlook) from an Apex REST endpoint on the site domain: `/services/apexrest/gatherly/calendar?token=<ticket token>`, plus `&type=google` or `&type=map` to redirect. Only the ticket's own secret token opens it. The ticket page and both ticket emails link to it. The calendar entry (Google and `.ics`) carries the ticket link and the directions link in its description, so the guest finds both from the calendar alone. The organizer can paste a Google Maps link on the event (`Product2.Map_Link__c`, "Google Maps Link"); every Directions button opens exactly that place, and without one they search for the venue name and address. Only `https://` links are used. |
 | **Emails** | Seven record-triggered flows call workflow email alerts: booking confirmed (with QR and every attendee's ticket link), attendee ticket, VIP approved, waitlist offer, My events link, event invite, enquiry received. |
 | **Organizer workspace** | Organizer dashboard, approver inbox, seat maps on the event and venue record pages, custom record pages for Lead, Contact and Account. The Organizer has full access (Modify All) to Leads, Contacts and Accounts, so they can merge duplicates by hand; bookings and attendees are view-only for them, and only the Approver can approve VIP requests. |
+| **Service Cloud** | Cases from the site's help form, from email and from the system; Payments, Registration and Technical queues with an Escalations queue; skills-based Omni-Channel routing; Standard and VIP entitlements with first-response and resolution milestones in regional business hours; escalation rules; the Gatherly Support console, quick texts, reports and a dashboard. Guests and the Payments team can refund tickets before the event starts (seat freed, ticket voided, waitlist offered); the money itself is returned by hand in Razorpay because this org cannot call its API. See [docs/SERVICE_CLOUD.md](docs/SERVICE_CLOUD.md). |
 | **Hold sweeper** | `GatherlyHoldSweeper` runs every 15 minutes (four scheduled jobs), releases lapsed holds and then offers the freed seats to the waitlist. |
 
 ## Prerequisites
@@ -190,16 +191,19 @@ There is no `.env` file. Configuration is custom metadata in the org, so nothing
 │   ├── email/ workflows/     # templates and the workflow email alerts the flows call
 │   ├── objects/              # Venue, Booked Seat, Event Type, Event Speaker, settings and secrets (mdt), custom fields
 │   ├── digitalExperiences/   # the Experience Cloud (LWR) site
-│   ├── permissionsets/       # Gatherly_Admin, Gatherly_Organizer, Gatherly_Approver
+│   ├── permissionsets/       # Gatherly_Admin, Organizer, Approver, Support_Agent, Support_Manager, Refund_Agent
+│   ├── entitlementProcesses/ milestoneTypes/ escalationRules/ autoResponseRules/ serviceChannels/ skills/   # Service Cloud
+│   ├── quickTexts/ reports/ dashboards/ presenceUserConfigs/ servicePresenceStatuses/
 │   ├── staticresources/      # Razorpay window, Turnstile page, fonts, illustration, vessels, quips
 │   ├── emailservices/        # Email-to-Lead
 │   ├── duplicateRules/ matchingRules/ queues/ flexipages/ applications/ tabs/
 │   └── customMetadata/       # Gatherly_Settings.Default
 ├── scripts/
-│   ├── apex/                 # seed-demo, create-users, schedule-hold-sweeper
+│   ├── apex/                 # seed-demo, create-users, create-support-users, assign-support-skills, create-entitlements, schedule-hold-sweeper
 │   └── check-filter-rules.mjs
 ├── branding/                 # logo, palette and fonts (README), illustrations, banner
 ├── docs/START_HERE.md        # reading order for the code
+├── docs/SERVICE_CLOUD.md     # how support, routing, SLA and refunds work
 ├── sfdx-project.json
 ├── LICENSE
 └── NOTICE

@@ -26,6 +26,13 @@ List<PermissionSetAssignment> assignments = new List<PermissionSetAssignment>();
 for (User u : agents) {
     assignments.add(new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = agentSet));
 }
+// the Payments agent is the one who does refunds
+Id refundSet = [SELECT Id FROM PermissionSet WHERE Name = 'Gatherly_Refund_Agent'].Id;
+for (User u : agents) {
+    if (u.Username.startsWith('payments.agent@')) {
+        assignments.add(new PermissionSetAssignment(AssigneeId = u.Id, PermissionSetId = refundSet));
+    }
+}
 insert assignments;
 // Service Cloud licence seats are scarce (2 in a Developer Edition). Take the admin's seat for the agents: the admin keeps the full
 // licence and works the Technical queue by hand. Agents need the seat for Omni-Channel and the SLA clocks.

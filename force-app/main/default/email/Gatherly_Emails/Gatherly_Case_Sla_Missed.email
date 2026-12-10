@@ -1,0 +1,1 @@
+Case {!Case.CaseNumber} ({!Case.Subject}) missed a support deadline and is now marked Escalated. Owner: {!Case.OwnerFullName}.

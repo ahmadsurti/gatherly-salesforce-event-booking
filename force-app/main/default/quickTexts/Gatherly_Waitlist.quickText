@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<QuickText xmlns="http://soap.sforce.com/2006/04/metadata">
+    <category>Tickets</category>
+    <channels>Email</channels>
+    <channels>Phone</channels>
+    <isInsertable>true</isInsertable>
+    <message>When an event is full you can join its waitlist. When a seat frees up, the people at the front of the line get an email with a pay link. The first person to pay gets the seat, and everyone keeps their place in line until then.</message>
+    <name>How the waitlist works</name>
+</QuickText>

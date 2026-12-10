@@ -284,6 +284,48 @@ public without sharing class GatherlySiteController {
         }
     }
 
+    /** The "Help with a booking" choice of the contact form: checks the spam answer and opens a support Case (see GatherlyCases.createFromWeb). Called by gatherlySite. */
+    @AuraEnabled
+    public static void submitHelp(GatherlyService.Guest guest, String reference, String topic, String message, String captchaToken, String website) {
+        try {
+            GatherlyCases.createFromWeb(guest, reference, topic, message, captchaToken, website);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
+    // ---- Refunds (My events)
+
+    /** Step 1 of a guest refund: asks for the people to be refunded; a confirmation link goes to the booker's email. Called by gatherlySite (My events). */
+    @AuraEnabled
+    public static void requestRefund(String manageToken, List<String> ticketTokens) {
+        try {
+            GatherlyRefunds.requestByGuest(manageToken, ticketTokens);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
+    /** Step 2: what the emailed refund link (?refund=<token>) is about. Called by gatherlySite. */
+    @AuraEnabled
+    public static GatherlyRefunds.Offer refundOffer(String token) {
+        try {
+            return GatherlyRefunds.offerFor(token);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
+    /** Step 3: the booker pressed Confirm on the refund page. Called by gatherlySite. */
+    @AuraEnabled
+    public static GatherlyRefunds.Summary confirmRefund(String token) {
+        try {
+            return GatherlyRefunds.confirmByGuest(token);
+        } catch (Exception ex) {
+            throw toAura(ex);
+        }
+    }
+
     /**
      * Turns an exception into one the site can show. A GatherlyException message is written for guests and passes through; anything
      * else is logged and replaced by a general message, so internal details never reach a guest. GatherlyApprovalController uses it too.

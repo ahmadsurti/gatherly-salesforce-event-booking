@@ -1732,3 +1732,24 @@ textarea.input {
         display: none;
     }
 }
+
+/* ---- refund panel on a My events card */
+.refundbox {
+    margin: 12px 0 4px;
+    padding: 14px 16px;
+    border: 1px solid #d9ebdc;
+    border-radius: 12px;
+    background: #f7f9f7;
+}
+.refundbox__list {
+    list-style: none;
+    margin: 10px 0 12px;
+    padding: 0;
+}
+.refundbox__row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 6px 0;
+    cursor: pointer;
+}

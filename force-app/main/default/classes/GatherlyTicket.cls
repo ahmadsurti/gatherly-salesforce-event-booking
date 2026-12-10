@@ -107,7 +107,7 @@ public without sharing class GatherlyTicket {
         // a ticket is looked up by its Attendee__c token (the booker is person 1 and shares the booking's token)
         List<Attendee__c> rows = [
             SELECT
-                First_Name__c, Last_Name__c, Seat_Label__c, Booking__r.Reference__c, Booking__r.StageName, Booking__r.Seats__c, Booking__r.Is_VIP__c,
+                First_Name__c, Last_Name__c, Seat_Label__c, Refunded_On__c, Booking__r.Reference__c, Booking__r.StageName, Booking__r.Seats__c, Booking__r.Is_VIP__c,
                 Booking__r.Guest_First_Name__c, Booking__r.Guest_Last_Name__c, Booking__r.Event__r.Name, Booking__r.Event__r.Start__c,
                 Booking__r.Event__r.End__c, Booking__r.Event__r.Map_Link__c, Booking__r.Event__r.Venue__r.Name, Booking__r.Event__r.Venue__r.City__c,
                 Booking__r.Event__r.Venue__r.Address__c
@@ -122,8 +122,8 @@ public without sharing class GatherlyTicket {
         }
         Attendee__c a = rows[0];
         Opportunity o = a.Booking__r;
-        // the ticket follows the booking: if the booking stops being Confirmed, the same link shows VOID
-        i.state = o.StageName == 'Confirmed' ? 'VALID' : 'VOID';
+        // the ticket follows the booking: if the booking stops being Confirmed, or this person was refunded, the same link shows VOID
+        i.state = o.StageName == 'Confirmed' && a.Refunded_On__c == null ? 'VALID' : 'VOID';
         i.reference = o.Reference__c;
         i.guestName = ((a.First_Name__c == null ? '' : a.First_Name__c) + ' ' + (a.Last_Name__c == null ? '' : a.Last_Name__c)).trim();
         i.bookedBy = (o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c).trim();

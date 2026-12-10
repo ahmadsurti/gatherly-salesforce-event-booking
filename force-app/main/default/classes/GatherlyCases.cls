@@ -42,8 +42,12 @@ public without sharing class GatherlyCases {
     public static void beforeInsert(List<Case> cases) {
         Set<String> refs = new Set<String>();
         Set<String> emails = new Set<String>();
+        Set<Id> bookingIds = new Set<Id>();
         for (Case c : cases) {
-            String ref = referenceIn(c.Subject, c.Description);
+            if (c.Booking__c != null) {
+                bookingIds.add(c.Booking__c);
+            }
+            String ref = c.Origin == 'Web' ? null : referenceIn(c.Subject, c.Description); // web cases are linked by the form, never by free text
             if (ref != null) {
                 refs.add(ref);
             }
@@ -55,9 +59,9 @@ public without sharing class GatherlyCases {
         Map<String, Opportunity> byRef = new Map<String, Opportunity>();
         Map<String, Opportunity> byEmail = new Map<String, Opportunity>();
         for (Opportunity o : [
-            SELECT Id, Reference__c, Guest_Email__c, Event__c, Contact__c
+            SELECT Id, Reference__c, Guest_Email__c, Event__c, Contact__c, Is_VIP__c
             FROM Opportunity
-            WHERE Reference__c IN :refs OR Guest_Email__c IN :emails
+            WHERE Reference__c IN :refs OR Guest_Email__c IN :emails OR Id IN :bookingIds
             ORDER BY CreatedDate DESC
             LIMIT 500
         ]) {
@@ -65,6 +69,13 @@ public without sharing class GatherlyCases {
             if (o.Guest_Email__c != null && !byEmail.containsKey(o.Guest_Email__c.toLowerCase())) {
                 byEmail.put(o.Guest_Email__c.toLowerCase(), o);
             }
+        }
+        Map<Id, Opportunity> byId = new Map<Id, Opportunity>();
+        for (Opportunity o : byRef.values()) {
+            byId.put(o.Id, o);
+        }
+        for (Opportunity o : byEmail.values()) {
+            byId.put(o.Id, o);
         }
         Map<String, Id> contactByEmail = new Map<String, Id>();
         for (Contact ct : [SELECT Id, Email FROM Contact WHERE Email IN :emails ORDER BY CreatedDate DESC LIMIT 500]) {
@@ -86,13 +97,25 @@ public without sharing class GatherlyCases {
         }
         Map<Id, Product2> events = new Map<Id, Product2>([SELECT Id, Start__c, Venue__r.Country__c FROM Product2 WHERE Id IN :eventIds]);
 
+        Map<String, Id> entitlements = new Map<String, Id>();
+        for (Entitlement e : [SELECT Id, Name FROM Entitlement WHERE Name IN ('Standard Support', 'VIP Support') AND Status = 'Active']) {
+            entitlements.put(e.Name, e.Id);
+        }
+        Map<String, Id> hours = new Map<String, Id>();
+        for (BusinessHours h : [SELECT Id, Name FROM BusinessHours WHERE Name IN ('Gatherly India', 'Gatherly US East')]) {
+            hours.put(h.Name, h.Id);
+        }
         for (Case c : cases) {
             String email = c.SuppliedEmail == null ? null : c.SuppliedEmail.toLowerCase();
-            String ref = referenceIn(c.Subject, c.Description);
+            String ref = c.Origin == 'Web' ? null : referenceIn(c.Subject, c.Description);
             Opportunity booking = c.Booking__c != null ? null : (ref != null && byRef.containsKey(ref) ? byRef.get(ref) : byEmail.get(email));
             if (booking != null) {
                 c.Booking__c = booking.Id;
                 c.Event__c = c.Event__c == null ? booking.Event__c : c.Event__c;
+            }
+            // a case that already names its booking (the help form, a refund case) still needs the booking's event
+            if (c.Event__c == null && c.Booking__c != null && byId.containsKey(c.Booking__c)) {
+                c.Event__c = byId.get(c.Booking__c).Event__c;
             }
             if (c.ContactId == null && email != null) {
                 c.ContactId = contactByEmail.get(email);
@@ -108,6 +131,23 @@ public without sharing class GatherlyCases {
             if (String.isBlank(c.Topic__c)) {
                 c.Topic__c = detectTopic(c.Subject, c.Description);
             }
+            setSupportLevel(c, event, byId.get(c.Booking__c), entitlements, hours);
+        }
+    }
+
+    /**
+     * The support deadlines (SLA) of a case: the VIP Support entitlement for a VIP booking or an event starting within 24 hours, the
+     * Standard Support one for everything else, and the business hours of the case's region (India, United States, else the org default).
+     * Nothing is set when the entitlement or hours do not exist yet, so the trigger works before they are created.
+     */
+    private static void setSupportLevel(Case c, Product2 event, Opportunity booking, Map<String, Id> entitlements, Map<String, Id> hours) {
+        Boolean urgent = event != null && event.Start__c != null && event.Start__c > System.now() && event.Start__c < System.now().addHours(24);
+        Boolean vip = booking != null && booking.Is_VIP__c == true;
+        if (c.EntitlementId == null) {
+            c.EntitlementId = entitlements.get(vip || urgent ? 'VIP Support' : 'Standard Support');
+        }
+        if (c.BusinessHoursId == null && c.Region__c != null) {
+            c.BusinessHoursId = hours.get(c.Region__c == 'India' ? 'Gatherly India' : c.Region__c == 'United States' ? 'Gatherly US East' : '');
         }
     }
 
@@ -120,5 +160,112 @@ public without sharing class GatherlyCases {
         opts.assignmentRuleHeader.useDefaultRule = true;
         opts.emailHeader.triggerAutoResponseEmail = true;
         Database.insert(cases, opts);
+    }
+
+    /**
+     * The "Get help" part of the website contact form. The spam check runs first; a filled honeypot is dropped without a word.
+     * The booking reference is only believed when the booking was made with this same email address, so nobody can attach a case to
+     * somebody else's booking. The guest's own words never choose the booking (beforeInsert ignores references in web cases).
+     * Called by GatherlySiteController.submitHelp (from gatherlySite).
+     */
+    public static void createFromWeb(GatherlyService.Guest guest, String reference, String topic, String message, String captchaToken, String honeypot) {
+        if (String.isNotBlank(honeypot)) {
+            return;
+        }
+        GatherlyService.Guest g = GatherlyService.clean(guest);
+        if (String.isBlank(message)) {
+            throw new GatherlyService.GatherlyException('Please tell us what you need help with.');
+        }
+        if (!GatherlyCaptcha.verify(captchaToken)) {
+            throw new GatherlyService.GatherlyException('We could not confirm you are human. Please try again.');
+        }
+        String note = '';
+        Opportunity booking = null;
+        String ref = referenceIn(reference, null);
+        if (ref != null) {
+            for (Opportunity o : [SELECT Id, Event__c, Guest_Email__c FROM Opportunity WHERE Reference__c = :ref LIMIT 1]) {
+                if (o.Guest_Email__c != null && o.Guest_Email__c.equalsIgnoreCase(g.email)) {
+                    booking = o;
+                }
+            }
+            if (booking == null) {
+                note = '\n\n(The booking reference given, ' + ref + ', does not match this email address, so it was not linked.)';
+            }
+        } else if (String.isNotBlank(reference)) {
+            note = '\n\n(The booking reference given, "' + reference.left(40) + '", is not in the GTH-00000 format, so it was not linked.)';
+        }
+        Case c = new Case(
+            Origin = 'Web',
+            Subject = ('Help' + (booking == null ? '' : ' with booking ' + ref) + ': ' + message.trim().replaceAll('\\s+', ' ')).left(100),
+            Description = (message.trim() + note).left(32000),
+            SuppliedName = (g.firstName == null ? '' : g.firstName + ' ') + g.lastName,
+            SuppliedEmail = g.email,
+            SuppliedPhone = g.phone,
+            Booking__c = booking?.Id,
+            Event__c = booking?.Event__c,
+            Topic__c = new Set<String>{ 'Payments', 'Registration', 'Technical' }.contains(topic) ? topic : null // blank = guessed from the words
+        );
+        insertRouted(new List<Case>{ c });
+    }
+
+    /**
+     * A paid booking whose seats were lost, or whose amount was wrong, is flagged Needs Refund. This opens one Payments case for it
+     * (never a second while one is still open) so the refund team sees it without anyone watching a checkbox. It is High priority.
+     * The guest gets no auto-response (the case has no web email); the refund email comes from the refund itself.
+     * It never throws: the payment flow that calls it must go on even if the case cannot be saved.
+     */
+    public static void openRefundCase(Id bookingId) {
+        try {
+            Opportunity o = [
+                SELECT Id, Reference__c, Event__c, Contact__c, Guest_First_Name__c, Guest_Last_Name__c, Guest_Email__c, Gateway_Payment_Id__c
+                FROM Opportunity WHERE Id = :bookingId
+            ];
+            if (![SELECT Id FROM Case WHERE Booking__c = :o.Id AND Origin = 'System' AND Topic__c = 'Payments' AND IsClosed = FALSE LIMIT 1].isEmpty()) {
+                return;
+            }
+            insertRouted(new List<Case>{ new Case(
+                Origin = 'System',
+                Priority = 'High',
+                Topic__c = 'Payments',
+                Subject = 'Refund needed: ' + o.Reference__c,
+                Description = 'This booking was paid but could not be confirmed (the seats were taken, or the amount paid was not the price). '
+                    + 'The money must go back to the guest.\n\nBooking: ' + o.Reference__c + '\nGuest: ' + o.Guest_First_Name__c + ' ' + o.Guest_Last_Name__c
+                    + ' <' + o.Guest_Email__c + '>\nGateway payment id: ' + o.Gateway_Payment_Id__c,
+                Booking__c = o.Id,
+                Event__c = o.Event__c,
+                ContactId = o.Contact__c
+            ) });
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Could not open the refund case: ' + e.getMessage());
+        }
+    }
+
+    /**
+     * A guest refunded their own tickets on the website. The seats are free and the booker is emailed, but this org cannot return money in
+     * Razorpay by itself, so this opens one Payments case (Priority Medium) telling the team which payment to refund and by how much.
+     * It never throws: the refund that calls it has already happened.
+     */
+    public static void openMoneyCase(Id bookingId, String what) {
+        try {
+            Opportunity o = [
+                SELECT Id, Reference__c, Event__c, Contact__c, Guest_Email__c, Gateway_Payment_Id__c FROM Opportunity WHERE Id = :bookingId
+            ];
+            if (String.isBlank(o.Gateway_Payment_Id__c)) {
+                return; // a free or test booking: no money to return
+            }
+            insertRouted(new List<Case>{ new Case(
+                Origin = 'System',
+                Priority = 'Medium',
+                Topic__c = 'Payments',
+                Subject = 'Return refund money: ' + o.Reference__c,
+                Description = 'The guest refunded their own tickets on the website: ' + what + '.\n\nBooking: ' + o.Reference__c + '\nGateway payment id: '
+                    + o.Gateway_Payment_Id__c + '\n\nRefund that amount of this payment in the Razorpay dashboard, then set Refund Status to Money returned on each refunded person and close this case.',
+                Booking__c = o.Id,
+                Event__c = o.Event__c,
+                ContactId = o.Contact__c
+            ) });
+        } catch (Exception e) {
+            System.debug(LoggingLevel.ERROR, 'Could not open the money case: ' + e.getMessage());
+        }
     }
 }

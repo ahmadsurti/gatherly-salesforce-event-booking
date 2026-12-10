@@ -1,0 +1,10 @@
+<html><body style="margin:0;padding:0;background:#f7f9f7;font-family:'Comfortaa','Trebuchet MS',Arial,sans-serif;color:#0f3b27;">
+<table width="100%" cellpadding="0" cellspacing="0" style="background:#f7f9f7;padding:24px 12px;"><tr><td align="center">
+<table width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#FFFFFF;border-radius:16px;overflow:hidden;border:1px solid #d9ebdc;">
+<tr><td style="background:#0f3b27;padding:28px 32px;color:#f7f9f7;">
+<div style="font-size:24px;font-family:Forum,Georgia,serif;">Gatherly</div>
+<div style="margin-top:18px;font-size:30px;font-family:Forum,Georgia,serif;font-weight:400;line-height:1.2;">Your refund is on its way</div></td></tr>
+<tr><td style="padding:28px 32px;font-size:15px;line-height:1.6;">Hi {!Opportunity.Guest_First_Name__c}, we have refunded <strong>{!Opportunity.Last_Refund_Summary__c}</strong> from booking <strong>{!Opportunity.Reference__c}</strong> for {!Opportunity.Event_Name__c}.
+<p>The money goes back to the payment method you paid with. Banks usually show it within 5 to 7 working days. The refunded tickets no longer work; any other tickets on the booking are unchanged.</p>
+<p style="margin-top:24px;color:#5b7a6a;font-size:13px;">You're receiving this because tickets on your booking were refunded. If you did not expect this, reply to this email.</p></td></tr></table>
+<p style="color:#5b7a6a;font-size:12px;">Gatherly &middot; Where every event begins.</p></td></tr></table></body></html>

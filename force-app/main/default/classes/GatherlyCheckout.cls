@@ -323,6 +323,7 @@ public without sharing class GatherlyCheckout {
                     // the organizer refunds this one by hand in Razorpay and then clears the box
                     o.Needs_Refund__c = true;
                     update as system o;
+                    GatherlyCases.openRefundCase(o.Id);
                     GatherlyService.Result lost = GatherlyService.resultOf(o.Id, new List<String>());
                     // "NeedsRefund" is a status only the site sees; it is not an Opportunity stage
                     lost.status = 'NeedsRefund';
@@ -486,6 +487,8 @@ public without sharing class GatherlyCheckout {
         update as system new Opportunity(Id = o.Id, Gateway_Payment_Id__c = paymentId, Needs_Refund__c = right ? o.Needs_Refund__c : true);
         if (right) {
             confirm(ref);
+        } else {
+            GatherlyCases.openRefundCase(o.Id);
         }
     }
 

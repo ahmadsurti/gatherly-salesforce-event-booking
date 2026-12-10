@@ -1,0 +1,48 @@
+<template>
+    <!-- The "Refund tickets" button of a support case. Shows the people on the case's booking, lets the agent tick who to refund, asks to confirm,
+         then calls GatherlyRefunds.refund. Everything that matters (rules, permission) is checked again on the server. -->
+    <lightning-quick-action-panel header="Refund tickets">
+        <template lwc:if={loading}>
+            <lightning-spinner alternative-text="Loading" size="small"></lightning-spinner>
+        </template>
+        <template lwc:if={error}>
+            <p class="slds-text-color_error slds-m-bottom_small" role="alert">{error}</p>
+        </template>
+        <template lwc:if={done}>
+            <p class="slds-text-heading_small">{done.text} refunded in Gatherly.</p>
+            <p class="slds-m-top_small">The booker has been emailed and the seats are back on sale. <strong>Now return the money:</strong> refund
+                INR {amountText} of payment <strong>{view.paymentId}</strong> in the Razorpay dashboard, then set Refund Status to Money returned on each
+                person. The same steps are in a private comment on this case.</p>
+        </template>
+        <template lwc:elseif={view}>
+            <template lwc:if={view.reference}>
+                <p><strong>{view.reference}</strong> &middot; {view.eventName}</p>
+                <p class="slds-text-color_weak">Each ticket refunds INR {perSeatText}. The money goes back to the original payment method.</p>
+            </template>
+            <template lwc:if={view.canRefund}>
+                <ul class="slds-m-top_small">
+                    <template for:each={people} for:item="p">
+                        <li key={p.id} class="slds-m-bottom_x-small">
+                            <lightning-input type="checkbox" data-id={p.id} label={p.label} checked={p.checked} disabled={p.disabled} onchange={handlePick}></lightning-input>
+                        </li>
+                    </template>
+                </ul>
+                <template lwc:if={confirming}>
+                    <p class="slds-m-top_small slds-text-color_error">Refund {pickedCount} ticket(s), INR {totalText}? This frees the seats at once and cannot be undone.</p>
+                </template>
+            </template>
+            <template lwc:else>
+                <p class="slds-m-top_small">{view.reason}</p>
+            </template>
+        </template>
+        <div slot="footer">
+            <lightning-button variant="neutral" label="Close" onclick={close}></lightning-button>
+            <template lwc:if={canAsk}>
+                <lightning-button class="slds-m-left_x-small" variant="brand" label="Refund selected" onclick={ask} disabled={noneSelected}></lightning-button>
+            </template>
+            <template lwc:if={confirming}>
+                <lightning-button class="slds-m-left_x-small" variant="destructive" label="Yes, refund now" onclick={confirm} disabled={loading}></lightning-button>
+            </template>
+        </div>
+    </lightning-quick-action-panel>
+</template>
